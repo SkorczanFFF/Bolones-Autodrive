@@ -86,6 +86,9 @@ describe("traffic models", () => {
 
   it("builds one template per model, front towards +z, on the ground, as wide as traced", () => {
     expect(models).toHaveLength(configs.length);
+    // or the one asked for alone (a car driven in the Bolones' place)
+    const [honeker, ...more] = createTrafficModels(dressed, "Honeker");
+    expect([honeker.userData.label, more.length]).toEqual(["Honeker", 0]);
     models.forEach((model, i) => {
       const config = configs[i];
       const { min, max } = model.userData.hitbox;

@@ -222,16 +222,34 @@ export function createMinigame({ scene, car, materials, palms, rocks }) {
    * (scene/traffic.js).
    *
    * @param {THREE.Object3D} other
+   * @param {THREE.Material} [body] its body's material
    * @returns {(crushed: (point: THREE.Vector3) => boolean) => void}
    */
-  const lampsOut = (other) => (crushed) => {
-    for (const lamp of /** @type {THREE.Mesh[]} */ (other.getObjectsByProperty("name", "lamp"))) {
-      // its middle as it is shown, earlier dents and all (a dented copy keeps its first bounds)
-      const shown = /** @type {THREE.BufferAttribute} */ (lamp.geometry.getAttribute("position"));
-      const middle = new THREE.Box3().setFromBufferAttribute(shown).getCenter(new THREE.Vector3());
-      if (!crushed(lamp.localToWorld(middle))) continue;
-      lamp.material = materials.solid.traffic;
-      lamp.children[0].visible = true;
+  const lampsOut =
+    (other, body = materials.solid.traffic) =>
+    (crushed) => {
+      for (const lamp of /** @type {THREE.Mesh[]} */ (other.getObjectsByProperty("name", "lamp"))) {
+        // its middle as it is shown, earlier dents and all (a dented copy keeps its first bounds)
+        const shown = /** @type {THREE.BufferAttribute} */ (lamp.geometry.getAttribute("position"));
+        const middle = new THREE.Box3()
+          .setFromBufferAttribute(shown)
+          .getCenter(new THREE.Vector3());
+        if (!crushed(lamp.localToWorld(middle))) continue;
+        lamp.material = body;
+        lamp.children[0].visible = true;
+      }
+    };
+
+  /**
+   * Lights a car's lamps again, as scene/traffic.js made them: the one driven (a traffic car in
+   * the Bolones' place), its crash undone; the traffic's go with their cars.
+   *
+   * @param {THREE.Object3D} object
+   */
+  const lampsOn = (object) => {
+    for (const lamp of /** @type {THREE.Mesh[]} */ (object.getObjectsByProperty("name", "lamp"))) {
+      lamp.material = materials.headlight;
+      lamp.children[0].visible = false;
     }
   };
 
@@ -282,10 +300,11 @@ export function createMinigame({ scene, car, materials, palms, rocks }) {
   const bolones = (velocity) => ({
     object: car.wreck,
     box: car.box,
-    mass: CAR.mass,
+    mass: car.mass ?? CAR.mass,
     velocity,
     color: colorOf(materials.wire.bolones),
-    label: TEXT.bolones,
+    label: car.label ?? TEXT.bolones,
+    onCrash: lampsOut(car.wreck, materials.solid.bolones), // a traffic car driven in its place
   });
 
   /**
@@ -339,10 +358,11 @@ export function createMinigame({ scene, car, materials, palms, rocks }) {
     }
   }
 
-  /** Removes all traffic and the crash, stops spawning and zeroes the score. */
+  /** Removes all traffic and the crash (the car's lamps lit again), stops spawning, zeroes the score. */
   function reset() {
     crash?.dispose();
     crash = null;
+    lampsOn(car.wreck); // after the warm-up's crash too
     for (const stream of streams) {
       stream.clear();
       stream.spawning = false;

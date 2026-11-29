@@ -51,6 +51,11 @@ lets you recolor and tweak everything.
   spare wheel on it (a crash pushes it in whole or tears it off), a narrow window each side, the
   hardtop's joint beside the door, and the tail lamps in the bumper, five cells each. The heaviest
   car of the traffic; its flat rear meets a crash full height.
+- Any car of the traffic to drive instead of the Bolones, named in the address (`?honeker`,
+  `?ramses`, `?kredens`, `?polakito`): in the Bolones' colours, steered and crashed the same, its
+  own weight in a crash, its lamps going out where it is crushed (lit again for the next game); the
+  camera looks over a taller one from as much higher, and a wider one keeps as much further in from
+  the road's edges. `?car=honeker` names it too, as in `garage.html`.
 - The minigames on phones and tablets, with the keys on screen as in mobile driving games: ← / →
   held on the left, the gas pedal (and in Overtake the brake) on the right, the way back in the
   corner and the speedometer between them; after a crash they stay while the wreck can be driven

@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { CAR, WORLD } from "../config.js";
+import { CAR, TEXT, WORLD } from "../config.js";
 import { easeInOutCubic, settle } from "../core/tween.js";
 import { buildBolones } from "./bolones.js";
+import { buildTrafficCar } from "./vehicle.js";
 
 /** @typedef {-1 | 0 | 1} SteerInput left, none, right */
 
@@ -15,16 +16,28 @@ const UPRIGHT = new THREE.Quaternion();
  * roll with the body: a feel of suspension. Speeds are per second and easings time constants
  * (settle), so 60 Hz and 144 Hz feel the same.
  *
- * @param {{ scene: THREE.Scene, models: Record<string, THREE.Group>, materials: import("./materials.js").Materials }} deps
+ * Or a traffic car in its place (`vehicle`, a TRAFFIC_MODELS label: scene/vehicle.js), driven the
+ * same.
+ *
+ * @param {{ scene: THREE.Scene, models: Record<string, THREE.Group>, materials: import("./materials.js").Materials, vehicle?: string }} deps
  */
-export function createCar({ scene, models, materials }) {
-  const { group, wreck, chassis, body, box, spins, frontWheels, radius } = buildBolones(
-    models,
-    materials,
-  );
+export function createCar({ scene, models, materials, vehicle }) {
+  const { group, wreck, chassis, body, box, spins, frontWheels, radius, mass, label } = vehicle
+    ? buildTrafficCar(vehicle, materials)
+    : { ...buildBolones(models, materials), mass: CAR.mass, label: TEXT.bolones };
   scene.add(group);
-
   const s = CAR.steer;
+  // a traffic car in the Bolones' place, measured against the Bolones' model (its mirrors too):
+  // the camera rises as much as its roof is higher (game/camera.js); as much wider, it keeps as
+  // much further in from the road's edges
+  const [own, bolones] = vehicle
+    ? [body, models.bolones].map((object) => new THREE.Box3().setFromObject(object))
+    : [];
+  const rise = bolones ? Math.max(0, box.max.y - bolones.max.y) : 0;
+  const wider =
+    own && bolones ? Math.max(0, (own.max.x - own.min.x - bolones.max.x + bolones.min.x) / 2) : 0;
+  const maxOffset = Math.max(0, s.maxOffset - wider);
+
   const { roll, yaw, wheelSteer } = CAR.handling;
   const rollSign = roll.outward ? 1 : -1;
 
@@ -40,7 +53,7 @@ export function createCar({ scene, models, materials }) {
 
   /** @param {number} dx */
   function moveBy(dx) {
-    group.position.x = THREE.MathUtils.clamp(group.position.x + dx, -s.maxOffset, s.maxOffset);
+    group.position.x = THREE.MathUtils.clamp(group.position.x + dx, -maxOffset, maxOffset);
   }
 
   /**
@@ -70,13 +83,13 @@ export function createCar({ scene, models, materials }) {
       speed = Math.max(0, speed - s.decel * dt);
     }
     if (soft) {
-      const room = s.maxOffset - direction * group.position.x;
+      const room = maxOffset - direction * group.position.x;
       speed = Math.min(speed, Math.sqrt(2 * s.edgeBrake * room)); // stops right at the edge
     }
     if (speed > 0) moveBy(direction * speed * dt);
 
     lastInput = input;
-    const blocked = soft && input * group.position.x >= s.maxOffset;
+    const blocked = soft && input * group.position.x >= maxOffset;
     if (blocked) stop();
     return blocked;
   }
@@ -119,6 +132,12 @@ export function createCar({ scene, models, materials }) {
     wreck,
     /** The body (wheels and mirrors excluded) in the wreck node's frame. */
     box,
+    /** kg, in a crash */
+    mass,
+    /** what it is called, for the car in view in a crash */
+    label,
+    /** units its roof stands over the Bolones' (a traffic car driven in its place) */
+    rise,
     chassis,
     frontWheels,
     /** Steering is only active in free ride and while playing. */

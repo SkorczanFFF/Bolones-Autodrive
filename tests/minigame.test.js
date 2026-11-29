@@ -4,6 +4,7 @@ import { CAR, MINIGAME, SPEED, TRAFFIC, WORLD } from "../src/config.js";
 import { ready } from "../src/game/crash.js";
 import { MOVING, createLanePicker, createMinigame } from "../src/game/minigame.js";
 import { createTrafficModels, widestReach } from "../src/scene/traffic.js";
+import { buildTrafficCar } from "../src/scene/vehicle.js";
 import { testCar, testMaterials } from "./helpers.js";
 
 /** Deterministic pseudo-random sequence. @param {number} seed */
@@ -143,6 +144,30 @@ describe("warm-up", () => {
     expect(scene.children).toEqual([bolones.object]); // the Bolones, hit: whole where it stood
     expect(body.geometry).toBe(geometry);
     expect(bolones.object.position).toEqual(at);
+  });
+});
+
+describe("a traffic car driven in place of the Bolones", () => {
+  it("has its lamps lit again for the next game, put out as a crash left them", () => {
+    const scene = new THREE.Scene();
+    const materials = testMaterials();
+    const player = buildTrafficCar("Honeker", materials);
+    scene.add(player.group);
+    const car = { ...player, sideways: 0, getBounds: (/** @type {THREE.Box3} */ box) => box };
+    const minigame = createMinigame(
+      /** @type {any} */ ({ scene, car, materials, palms: [], rocks: [] }),
+    );
+    const lamps = /** @type {THREE.Mesh[]} */ (player.wreck.getObjectsByProperty("name", "lamp"));
+    expect(lamps.length).toBeGreaterThan(0);
+    for (const lamp of lamps) {
+      lamp.material = materials.solid.bolones; // out, as the crash's onCrash puts them
+      lamp.children[0].visible = true;
+    }
+    minigame.play("dodge");
+    for (const lamp of lamps) {
+      expect(lamp.material).toBe(materials.headlight);
+      expect(lamp.children[0].visible).toBe(false);
+    }
   });
 });
 

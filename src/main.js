@@ -12,6 +12,7 @@ import { createInput } from "./core/input.js";
 import { createMaterials } from "./scene/materials.js";
 import { createWorld } from "./scene/world.js";
 import { createCar } from "./scene/car.js";
+import { vehicleFrom } from "./scene/vehicle.js";
 import { ready } from "./game/crash.js";
 import { createMinigame } from "./game/minigame.js";
 import { createGame } from "./game/game.js";
@@ -51,7 +52,9 @@ async function main() {
   const materials = createMaterials(textures, view.renderer.capabilities.getMaxAnisotropy());
   const world = createWorld({ scene: view.scene, materials, models });
   await loader.step("car");
-  const car = createCar({ scene: view.scene, materials, models });
+  // ?honeker (any traffic car's name): it in place of the Bolones (scene/vehicle.js)
+  const vehicle = vehicleFrom(location.search);
+  const car = createCar({ scene: view.scene, materials, models, vehicle });
   await loader.step("traffic");
   const minigame = createMinigame({
     scene: view.scene,

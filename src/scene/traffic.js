@@ -44,11 +44,13 @@ const bodyOf = (model) => (model.kind === "van" ? vanGeometry(model) : sedanGeom
  * JSON; `mass`, `label`.
  *
  * @param {import("./materials.js").Materials} materials
+ * @param {string} [label] that one alone (a car driven in the Bolones' place: scene/vehicle.js)
  * @returns {THREE.Group[]}
  */
-export function createTrafficModels(materials) {
+export function createTrafficModels(materials, label) {
   const scale = TRAFFIC.scale;
-  return TRAFFIC_MODELS.map((model) => {
+  const models = TRAFFIC_MODELS.filter((model) => label === undefined || model.label === label);
+  return models.map((model) => {
     const { body, lamps } = bodyOf(model);
     const shell = new THREE.Mesh(body.scale(scale, scale, scale));
     const car = new THREE.Group().add(shell);
@@ -119,6 +121,7 @@ function farMeshes(car, materials) {
   const placed = (geometry, mesh) => {
     const { start, count } = geometry.drawRange;
     const drawn = new THREE.BufferGeometry();
+    drawn.userData = structuredClone(geometry.userData); // as clone() kept it
     for (const [name, attribute] of Object.entries(geometry.attributes)) {
       const { array, itemSize } = /** @type {THREE.BufferAttribute} */ (attribute);
       const end = Math.min(start + count, attribute.count);

@@ -36,6 +36,7 @@
       import { LAYERS } from "./src/config.js";
       import { createMaterials } from "./src/scene/materials.js";
       import { createTrafficModels } from "./src/scene/traffic.js";
+      import { vehicleFrom } from "./src/scene/vehicle.js";
 
       const VIEWS = {
         side: [1, 0.15, 0],
@@ -49,12 +50,17 @@
       const view = params.get("view") ?? "three";
       const materials = createMaterials({ [String(LAYERS.road.wireMap)]: new THREE.Texture() }, 1);
       const models = createTrafficModels(materials);
-      const chosen = models.filter(({ userData }) => userData.label === params.get("car"));
+      // ?car=Honeker or ?honeker, as the game (scene/vehicle.js)
+      const label = vehicleFrom(location.search);
+      const chosen = models.filter(({ userData }) => userData.label === label);
       const shown = chosen.length ? chosen : models;
 
       /** @param {Record<string, string | null>} change */
       const link = (text, change) => {
         const next = new URLSearchParams(params);
+        // a car named on its own (?honeker) gives way to the link's ?car=
+        const names = models.map(({ userData }) => userData.label.toLowerCase());
+        for (const key of [...next.keys()]) if (names.includes(key.toLowerCase())) next.delete(key);
         for (const [key, value] of Object.entries(change)) {
           if (value === null) next.delete(key);
           else next.set(key, value);

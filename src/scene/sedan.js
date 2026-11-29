@@ -21,6 +21,7 @@ import {
 } from "./outline.js";
 import { ladder, zip } from "./triangulate.js";
 import {
+  drawnOutside,
   evenNormals,
   face,
   facingPositions,
@@ -98,8 +99,12 @@ function bodyGeometry(model) {
   const deckCrown = (/** @type {number} */ x) =>
     Math.max(0, sample(model.body.top, x) - sample(model.body.shoulder, x));
   const lower = lowerBody(model);
+  const cabinShape = cabinParts(model, cabinHalf, deckCrown, lower.rearSection);
+  // the lower body's triangles first, then the cabin's floor's: hideInside() finds them there
   /** @type {Part[]} */
-  const parts = [lower.part, ...cabinParts(model, cabinHalf, deckCrown, lower.rearSection)];
+  const parts = [lower.part, cabinShape.floor, ...cabinShape.parts];
+  const inside = (/** @type {THREE.BufferGeometry} */ geometry) =>
+    hideInside(geometry, lower.part.polygon.length, cabinShape.floor.polygon.length);
   for (const side of [-1, 1]) {
     for (const mark of model.sideMarks) {
       const at = (/** @type {Point} */ [x, y]) =>
@@ -133,7 +138,7 @@ function bodyGeometry(model) {
     }
   }
 
-  if (!model.decals?.length) return centred(leanEnds(withPolygons(parts), model), model);
+  if (!model.decals?.length) return centred(inside(leanEnds(withPolygons(parts), model)), model);
   // leaned, then its edges found once with the decals' (withPolygons)
   const body = mergeParts(parts);
   leanEnds(body.geometry, model);
@@ -144,7 +149,36 @@ function bodyGeometry(model) {
     [body, ...decals].flatMap((part) => part.polygon.map(() => (part.even ? 1 : 0))),
   );
   evenNormals(geometry);
-  return centred(geometry, model);
+  return centred(inside(geometry), model);
+}
+
+/**
+ * The body drawn without what is inside it (polygons.js drawnOutside()): the cabin's floor and
+ * the deck under it, the two solids' faces where they meet. Never seen whole, crushed they would
+ * come out through the body and cover its lines (the Bolones, one shell, has nothing there).
+ *
+ * @param {THREE.BufferGeometry} geometry the lower body's triangles first, then the floor's
+ * @param {number} lower how many triangles the lower body has
+ * @param {number} floor how many the floor has
+ */
+function hideInside(geometry, lower, floor) {
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  const p = new THREE.Vector3();
+  // the floor's box from above, a hair bigger, any height: the lower body facing up within it is
+  // the deck under the cabin, as high as it crowns (the cabin's foot may sit under its shoulders)
+  const under = new THREE.Box3();
+  for (let i = 3 * lower; i < 3 * (lower + floor); i++) {
+    under.expandByPoint(p.fromBufferAttribute(position, i));
+  }
+  under.expandByScalar(1e-4);
+  [under.min.y, under.max.y] = [-Infinity, Infinity];
+  const inside = Array.from({ length: position.count / 3 }, (_, t) => {
+    if (t >= lower) return t < lower + floor;
+    if (normal.getY(3 * t) < 0.5) return false;
+    return [0, 1, 2].every((k) => under.containsPoint(p.fromBufferAttribute(position, 3 * t + k)));
+  });
+  return drawnOutside(geometry, inside);
 }
 
 /**
@@ -480,7 +514,7 @@ function lowerBody(model) {
  * @param {(y: number) => number} halfWidth
  * @param {(x: number) => number} deckCrown how much higher the deck's middle is than its sides
  * @param {Point[]} rearSection the lower body's half section at its rear end (lowerBody())
- * @returns {Part[]}
+ * @returns {{ parts: Part[], floor: Part }} the floor on the deck apart (bodyGeometry hides it)
  */
 function cabinParts(model, halfWidth, deckCrown, rearSection) {
   const { cabin, windows } = model;
@@ -552,9 +586,11 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
     return pieces;
   };
 
-  // the strip round the profile: one polygon per run between creases, as prism()
+  // the strip round the profile: one polygon per run between creases, as prism(); the floor apart
   /** @type {Part[]} */
   const strip = [];
+  /** @type {Part[]} */
+  const floor = [];
   /** @type {number[]} */
   const runs = [];
   for (const { i, run } of creaseRuns(outline)) {
@@ -571,8 +607,14 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
     const row = (us, t) => us.map((u) => /** @type {Point} */ ([u, t]));
     if (model.rear && a[0] === rearEnd && b[0] === rearEnd) continue; // rearWall()'s
     if (!screen) {
-      strip.push(surface(ladder(row(ACROSS, 0), row(ACROSS, 1)), at, out));
-      runs.push(run);
+      const piece = surface(ladder(row(ACROSS, 0), row(ACROSS, 1)), at, out);
+      // facing down on the deck (no higher than its middle): the floor; a lip above it is drawn
+      const onDeck = [a, b].every(([x, y]) => y <= sample(model.body.top, x) + 0.02);
+      if (out.y < -Math.SQRT1_2 && onDeck) floor.push(piece);
+      else {
+        strip.push(piece);
+        runs.push(run);
+      }
       continue;
     }
     // the opening, the frame in from the strip's ends and sides, its corners cut (in metres
@@ -674,7 +716,14 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
     const edge = outline.filter(([x]) => x === rearEnd).map(([, y]) => y);
     parts.push(...rearWall(model, { rearSection, edge, foot, halfWidth, point }));
   }
-  return parts;
+  if (!floor.length) throw new Error("a cabin's outline must close along its foot, on the deck");
+  return {
+    parts,
+    floor: joined(
+      floor,
+      floor.map(() => 0),
+    ),
+  };
 }
 
 /**

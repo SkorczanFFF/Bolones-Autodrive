@@ -366,6 +366,28 @@ describe("crumple", () => {
     }
   });
 
+  it("tells how far it moves a point, round the crush too: a lamp there goes out", () => {
+    const off = { ...hit, point: new THREE.Vector3(0.6, 0, -2), plane: 0.6 }; // off the middle
+    const corner = new THREE.Vector3(-0.9, 0, -1.95); // the other front corner, out of reach
+    expect(reaches(off)(corner)).toBe(false);
+    const root = car();
+    const before = meshOf(root).geometry.getAttribute("position").clone();
+    const dent = crumple(root, off);
+    expect(dent.pushes(corner)).toBeGreaterThan(MINIGAME.crash.lampsOut); // the front kinks aside
+    expect(dent.pushes(new THREE.Vector3(-0.9, 0, 1.95))).toBe(0); // the rear stays as it is
+    // as far as the dent then moves each point of the car, crushed in reach or bent round it
+    dent.set(1);
+    const after = meshOf(root).geometry.getAttribute("position");
+    const [from, to] = [new THREE.Vector3(), new THREE.Vector3()];
+    let moved = 0;
+    for (let i = 0; i < before.count; i++) {
+      const pushed = dent.pushes(from.fromBufferAttribute(before, i));
+      expect(to.fromBufferAttribute(after, i).distanceTo(from)).toBeCloseTo(pushed, 5);
+      moved = Math.max(moved, pushed);
+    }
+    expect(moved).toBeGreaterThan(off.plane); // the front crushed back onto the plane, and on
+  });
+
   it("tells what a hit crushes", () => {
     const crushed = reaches(hit);
     expect(crushed(new THREE.Vector3(0.3, 0.4, -1.9))).toBe(true);

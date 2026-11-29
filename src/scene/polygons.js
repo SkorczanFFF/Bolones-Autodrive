@@ -261,6 +261,35 @@ export function withPolygons(parts) {
 }
 
 /**
+ * Draws a geometry without the triangles marked inside: put after the rest, past its draw range
+ * (its lines' too: scene/lines.js), so neither filled nor lined, its points still there for what
+ * measures the car (game/crash/shape.js) and for a crash to bend. Its per-triangle data
+ * (`userData.polygons`, `userData.even`) follows; the edges they shared with the rest stay inner.
+ *
+ * @param {THREE.BufferGeometry} geometry non-indexed
+ * @param {boolean[]} inside per triangle
+ */
+export function drawnOutside(geometry, inside) {
+  // the rest first, then what is inside, each in its order (sort() keeps it)
+  const order = [...inside.keys()].sort((a, b) => Number(inside[a]) - Number(inside[b]));
+  for (const attribute of Object.values(geometry.attributes)) {
+    const array = /** @type {Float32Array} */ (attribute.array);
+    const size = 3 * attribute.itemSize; // a triangle's
+    const copy = array.slice();
+    order.forEach((t, k) => array.set(copy.subarray(t * size, (t + 1) * size), k * size));
+  }
+  const take = (/** @type {ArrayLike<number>} */ data) => order.map((t) => data[t]);
+  const { userData } = geometry;
+  if (userData.polygons) {
+    userData.polygons.inner = Uint8Array.from(take(userData.polygons.inner));
+    userData.polygons.polygon = Uint32Array.from(take(userData.polygons.polygon));
+  }
+  if (userData.even) userData.even = Uint8Array.from(take(userData.even));
+  geometry.setDrawRange(0, 3 * inside.filter((marked) => !marked).length);
+  return geometry;
+}
+
+/**
  * One part of many; each part's polygons keep numbers of their own.
  *
  * @param {Part[]} parts

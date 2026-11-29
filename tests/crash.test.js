@@ -947,7 +947,7 @@ describe("crash", () => {
     const { onCrash } = parked;
     parked.onCrash = (crushed) => {
       onCrash(crushed);
-      before = count();
+      if (before < 0) before = count(); // as it is hit (again as its dent is worked out)
     };
     for (let t = 0; t < 4 && before < 0; t += 1 / 60) crash.update(1 / 60);
     expect(before).toBeGreaterThanOrEqual(0); // the third car was hit

@@ -226,9 +226,10 @@ export function createMinigame({ scene, car, materials, palms, rocks }) {
    */
   const lampsOut = (other) => (crushed) => {
     for (const lamp of /** @type {THREE.Mesh[]} */ (other.getObjectsByProperty("name", "lamp"))) {
-      if (!lamp.geometry.boundingSphere) lamp.geometry.computeBoundingSphere();
-      const middle = /** @type {THREE.Sphere} */ (lamp.geometry.boundingSphere).center;
-      if (!crushed(lamp.localToWorld(middle.clone()))) continue;
+      // its middle as it is shown, earlier dents and all (a dented copy keeps its first bounds)
+      const shown = /** @type {THREE.BufferAttribute} */ (lamp.geometry.getAttribute("position"));
+      const middle = new THREE.Box3().setFromBufferAttribute(shown).getCenter(new THREE.Vector3());
+      if (!crushed(lamp.localToWorld(middle))) continue;
       lamp.material = materials.solid.traffic;
       lamp.children[0].visible = true;
     }

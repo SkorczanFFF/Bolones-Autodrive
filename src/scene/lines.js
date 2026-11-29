@@ -212,6 +212,8 @@ function measuredLines(geometry, { hidden, polygon, near: lines }) {
   result.setAttribute("wireNear", new THREE.BufferAttribute(near, 3));
   result.setAttribute("wireNearEnd", new THREE.BufferAttribute(end, 3));
   result.setAttribute("wireNearFar", new THREE.BufferAttribute(far, 3));
+  // lines where the solid is drawn, none past its range (scene/polygons.js drawnOutside)
+  result.setDrawRange(geometry.drawRange.start, geometry.drawRange.count);
   return result;
 }
 

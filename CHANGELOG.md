@@ -179,6 +179,12 @@ lets you recolor and tweak everything.
 
 ### Fixed
 
+- A crushed traffic car keeps its lines: what lies inside it between its cabin and its body (the
+  cabin's floor and the deck under it) is no longer drawn. Crushed hard, it came out through the
+  body as dark panels covering its lines; the Bolones, one shell, never had it.
+- A traffic car's headlamp goes out wherever a crash moves it a few centimetres or more: crushed
+  beside where it was hit, bent along with the front or pushed aside with it. It went out only
+  where the hit reached its middle: a lamp shoved half a metre could stay lit.
 - A crushed front, rear or side meets what comes at it next where it is crushed: a car running
   into the Bolones' crushed bonnet, or the wreck driven on into a palm, stopped as far off as the
   crush had gone in (some 30 cm after a crash at 30 km/h, 45 cm at 40), meeting nothing there. The

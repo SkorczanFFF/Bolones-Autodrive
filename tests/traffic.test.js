@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { TRAFFIC } from "../src/config.js";
-import { offsetArch } from "../src/scene/outline.js";
+import { offsetArch, sample } from "../src/scene/outline.js";
 import { prism } from "../src/scene/polygons.js";
 import { dent, dentable } from "../src/scene/dents.js";
 import { createTrafficModels, drawFar, widestReach } from "../src/scene/traffic.js";
@@ -339,8 +339,13 @@ describe("traffic models", () => {
       expect(car.children.filter(({ visible }) => visible)).toEqual(far);
       const [body, lamps] = /** @type {THREE.Mesh[]} */ (far);
       const parts = solidMeshes(car).filter(({ name }) => name !== "lamp");
+      // the points drawn: what is inside a body (past its draw range) stands in for nothing
       const count = (/** @type {THREE.Mesh[]} */ meshes) =>
-        meshes.reduce((sum, { geometry }) => sum + geometry.getAttribute("position").count, 0);
+        meshes.reduce(
+          (sum, { geometry }) =>
+            sum + Math.min(geometry.drawRange.count, geometry.getAttribute("position").count),
+          0,
+        );
       expect(body.geometry.getAttribute("position").count).toBe(count(parts));
       expect(lamps.geometry.getAttribute("position").count).toBe(
         count(solidMeshes(car).filter(({ name }) => name === "lamp")),
@@ -488,6 +493,118 @@ describe("the Honeker's flat rear", () => {
     );
     const body = { ...honeker.body, shoulder };
     expect(() => sedanGeometry({ ...honeker, body })).toThrow(/deck/);
+  });
+});
+
+describe("inside a sedan", () => {
+  it("keeps the cabin's floor and the deck under it, drawn neither filled nor lined, dents too", () => {
+    const models = createTrafficModels(materials());
+    for (const [i, car] of models.entries()) {
+      if (TRAFFIC_MODELS[i].kind !== "sedan") continue;
+      const model = /** @type {SedanModel} */ (TRAFFIC_MODELS[i]);
+      const shell = /** @type {THREE.Mesh} */ (solidMeshes(car)[0]);
+      const { geometry } = shell;
+      const position = geometry.getAttribute("position");
+      const normal = geometry.getAttribute("normal");
+      const drawn = geometry.drawRange.count / 3;
+      // the cabin's foot, scene units: on it, facing down (the floor) or up (the deck)
+      const foot = Math.min(...model.cabin.outline.map(([, y]) => y)) * TRAFFIC.scale;
+      const [up, down] = [0, 0].map(() => ({ drawn: 0, hidden: 0 }));
+      for (let t = 0; t < position.count / 3; t++) {
+        const ys = [0, 1, 2].map((k) => position.getY(3 * t + k));
+        if (Math.min(...ys) < foot - 1e-3 || Math.max(...ys) > foot + 0.2) continue;
+        const ny = normal.getY(3 * t);
+        const count = ny < -0.9 ? down : ny > 0.5 ? up : undefined;
+        if (count) count[t < drawn ? "drawn" : "hidden"]++;
+      }
+      expect(down, model.label).toEqual({ drawn: 0, hidden: expect.any(Number) });
+      expect(down.hidden, model.label).toBeGreaterThan(0);
+      expect(up.hidden, model.label).toBeGreaterThan(0); // the deck under the cabin
+      expect(drawn, model.label).toBeLessThan(position.count / 3); // its points kept
+      const wire = /** @type {THREE.Mesh} */ (wireOf(shell));
+      expect(wire.geometry.drawRange.count, model.label).toBe(3 * drawn);
+
+      // dented, the same: the copy and its lines
+      const copy = car.clone();
+      copy.updateMatrixWorld(true);
+      dent(dentable(copy), (_, v) => v.add(new THREE.Vector3(0, -0.1, 0))).set(1);
+      const dented = /** @type {THREE.Mesh} */ (solidMeshes(copy)[0]);
+      expect(dented.geometry).not.toBe(geometry);
+      expect(dented.geometry.drawRange.count, model.label).toBe(3 * drawn);
+      expect(/** @type {THREE.Mesh} */ (wireOf(dented)).geometry.drawRange.count).toBe(3 * drawn);
+    }
+  });
+
+  const honeker = /** @type {SedanModel} */ (TRAFFIC_MODELS[indexOf("Honeker")]);
+  /** The triangles facing down between two heights, drawn and not. @param {SedanModel} model */
+  const facingDown = (model, low = -Infinity, high = Infinity) => {
+    const { body } = sedanGeometry(model);
+    const [position, normal] = [body.getAttribute("position"), body.getAttribute("normal")];
+    const count = { drawn: 0, hidden: 0 };
+    for (let t = 0; t < position.count / 3; t++) {
+      const ys = [0, 1, 2].map((k) => position.getY(3 * t + k));
+      if (normal.getY(3 * t) > -0.9 || Math.min(...ys) < low || Math.max(...ys) > high) continue;
+      count[t < body.drawRange.count / 3 ? "drawn" : "hidden"]++;
+    }
+    return count;
+  };
+
+  it("hides all the deck under the cabin, as it crowns, the cabin's foot under its shoulders too", () => {
+    for (const model of /** @type {SedanModel[]} */ (
+      TRAFFIC_MODELS.filter(({ kind }) => kind === "sedan")
+    )) {
+      const { body } = sedanGeometry(model);
+      const [position, normal] = [body.getAttribute("position"), body.getAttribute("normal")];
+      const lowest = Math.min(...model.cabin.outline.map(([, y]) => y));
+      const foot = model.cabin.outline.filter(([, y]) => y < lowest + 0.2).map(([x]) => x);
+      const [rear, front] = [Math.min(...foot), Math.max(...foot)];
+      /** On the deck (between its shoulders and its middle) under the cabin. @param {number} t */
+      const under = (t) =>
+        [0, 1, 2].every((k) => {
+          const [w, y] = [position.getX(3 * t + k), position.getY(3 * t + k)];
+          const x = position.getZ(3 * t + k) + model.length / 2; // centred() along the car
+          return (
+            x > rear - 1e-4 &&
+            x < front + 1e-4 &&
+            Math.abs(w) <= model.cabin.base + 1e-4 &&
+            y <= sample(model.body.top, x) + 0.005 &&
+            y >= sample(model.body.shoulder, x) - 0.03
+          );
+        });
+      const count = { drawn: 0, hidden: 0 };
+      for (let t = 0; t < position.count / 3; t++) {
+        if (normal.getY(3 * t) < 0.5 || !under(t)) continue;
+        count[t < body.drawRange.count / 3 ? "drawn" : "hidden"]++;
+      }
+      expect(count.drawn, model.label).toBe(0);
+      expect(count.hidden, model.label).toBeGreaterThan(0);
+    }
+  });
+
+  it("hides the floor alone: a lip facing down above the deck is drawn", () => {
+    // a peak over the windscreen, its underside facing down, well above the deck
+    const outline = honeker.cabin.outline.flatMap((p, i) =>
+      i === 1 ? [p, /** @type {Point} */ ([3.2, 1.85])] : [p],
+    );
+    const lip = facingDown({ ...honeker, cabin: { ...honeker.cabin, outline } }, 1.8, 1.9);
+    expect(lip.drawn).toBeGreaterThan(0);
+    expect(lip.hidden).toBe(0);
+  });
+
+  it("refuses a cabin with no floor on the deck instead of a car open underneath", () => {
+    // the cabin, its windows too, lifted off the deck
+    const up = (/** @type {Point[]} */ points) =>
+      points.map(([x, y]) => /** @type {Point} */ ([x, y + 0.3]));
+    const { outline: raised, windscreen } = honeker.cabin;
+    const cabin = {
+      ...honeker.cabin,
+      outline: up(raised),
+      windscreen: up(windscreen),
+    };
+    const windows = honeker.windows.map(up);
+    expect(() =>
+      sedanGeometry({ ...honeker, rear: undefined, cabin: /** @type {any} */ (cabin), windows }),
+    ).toThrow(/foot/);
   });
 });
 

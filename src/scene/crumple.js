@@ -50,9 +50,9 @@ const RIGID = ["wheel", "spare"];
  *
  * @param {THREE.Object3D} root
  * @param {Hit} hit
- * @returns {Dent & { torn: { node: THREE.Object3D, by: THREE.Vector3 }[], moved: import("./dents.js").Move[] }}
+ * @returns {Dent & { torn: { node: THREE.Object3D, by: THREE.Vector3 }[], moved: import("./dents.js").Move[], pushes: (point: THREE.Vector3) => number }}
  *   starting at 0; the parts torn off (how far the crush pushes them, world), the wheels moved
- *   whole (where they end up)
+ *   whole (where they end up); how far the crush moves a point of the body (world, as it was hit)
  */
 export function crumple(root, hit) {
   const { point, into, plane, reach } = hit;
@@ -267,6 +267,11 @@ export function crumple(root, hit) {
     },
     torn,
     moved,
+    pushes(point) {
+      const v = point.clone();
+      bend(v);
+      return v.distanceTo(point);
+    },
   };
 }
 

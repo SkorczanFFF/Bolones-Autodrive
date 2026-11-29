@@ -594,6 +594,9 @@ export const MINIGAME = {
       mirror: { tear: 0.2, mass: 1 },
       spare: { tear: 0.5, mass: 15 },
     },
+    /** Units: a lamp the crush moves this far or more goes out, crushed, bent along or pushed
+     * aside with the front (scene/crumple.js pushes). */
+    lampsOut: 0.05,
     /**
      * How the sheet metal gives (scene/crumple.js), in units and in shares of how deep a crush
      * went:

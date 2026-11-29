@@ -57,7 +57,8 @@ const THROWN = 2.5 * METRE;
  * @property {THREE.Vector3} velocity over the road, units/s
  * @property {THREE.Color} color its lines: the colour of its shards
  * @property {(crushed: (point: THREE.Vector3) => boolean) => void} [onCrash] told what each crash
- *   crushed (world space): its lamps there go out, it is drawn whole
+ *   crushed (world space), as it hits and again as its dent is worked out (what that moves
+ *   MINIGAME.crash.lampsOut or more): its lamps there go out, it is drawn whole
  * @property {string} label what it is called, for the one in view
  * @property {import("./crash/drivers.js").Driving} [driving] how its driver reacts and brakes, if
  *   not as MINIGAME.crash
@@ -108,6 +109,7 @@ export function createCrash(scene, cars, posts = () => [], random = Math.random)
     scrape,
     restitution,
     nudge,
+    lampsOut,
   } = MINIGAME.crash;
   const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
   world.timestep = STEP;
@@ -328,7 +330,10 @@ export function createCrash(scene, cars, posts = () => [], random = Math.random)
       going: () => progress < 1,
       crumple() {
         put(car.object, offset, at, turn);
-        dent = crumple(car.object, met());
+        const made = crumple(car.object, met());
+        dent = made;
+        // and those the dent moves, round the crush too (bent along, pushed aside with the front)
+        car.onCrash?.((point) => made.pushes(point) >= lampsOut);
         undo.push(dent.undo); // each dent's moves from where the one before left them
         dent.set(progress);
         for (const { node, position, quaternion } of dent.moved) {

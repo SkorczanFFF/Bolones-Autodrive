@@ -110,8 +110,25 @@ export function createTrafficModels(materials) {
  */
 function farMeshes(car, materials) {
   car.updateMatrixWorld(true);
-  /** @type {(geometry: THREE.BufferGeometry, mesh: THREE.Mesh) => THREE.BufferGeometry} */
-  const placed = (geometry, mesh) => geometry.clone().applyMatrix4(mesh.matrixWorld);
+  /**
+   * What a geometry draws (within its draw range: not what is inside the body, polygons.js
+   * drawnOutside()) where its mesh is.
+   *
+   * @type {(geometry: THREE.BufferGeometry, mesh: THREE.Mesh) => THREE.BufferGeometry}
+   */
+  const placed = (geometry, mesh) => {
+    const { start, count } = geometry.drawRange;
+    const drawn = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(geometry.attributes)) {
+      const { array, itemSize } = /** @type {THREE.BufferAttribute} */ (attribute);
+      const end = Math.min(start + count, attribute.count);
+      drawn.setAttribute(
+        name,
+        new THREE.BufferAttribute(array.slice(start * itemSize, end * itemSize), itemSize),
+      );
+    }
+    return drawn.applyMatrix4(mesh.matrixWorld);
+  };
   const meshes = solidMeshes(car);
   const lamps = meshes.filter(({ name }) => name === "lamp");
   const parts = meshes.filter((mesh) => !lamps.includes(mesh));

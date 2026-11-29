@@ -87,11 +87,18 @@ export function createHud(
     }
   }
 
+  /** @type {(() => void)[]} each held key's, let go */
+  const letGo = [];
   for (const button of $$("button[data-hold]")) {
     const action = /** @type {Action} */ (button.dataset.hold);
     button.setAttribute("aria-label", ACTIONS[action].label ?? "");
+    /** The fingers on it: it shows pressed (`is-held`) for as long as any stays. */
+    const fingers = new Set();
+    const show = () => button.classList.toggle("is-held", fingers.size > 0);
     button.addEventListener("pointerdown", (event) => {
       button.setPointerCapture(event.pointerId); // keeps steering while the finger slides off
+      fingers.add(event.pointerId);
+      show();
       hold(action, true, event.pointerId);
     });
     for (const type of /** @type {const} */ ([
@@ -99,10 +106,20 @@ export function createHud(
       "pointercancel",
       "lostpointercapture",
     ])) {
-      button.addEventListener(type, (event) => hold(action, false, event.pointerId));
+      button.addEventListener(type, (event) => {
+        fingers.delete(event.pointerId);
+        show();
+        hold(action, false, event.pointerId);
+      });
     }
     button.addEventListener("contextmenu", (event) => event.preventDefault()); // long press
+    letGo.push(() => {
+      fingers.clear();
+      show();
+    });
   }
+  // the window losing the focus lets go of every key held (core/input.js): they show so
+  addEventListener("blur", () => letGo.forEach((release) => release()));
 
   for (const button of $$("button[data-action]")) {
     button.addEventListener("click", () => {

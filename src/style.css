@@ -368,13 +368,25 @@ kbd {
     box-shadow 0.15s;
 }
 
-.button:hover,
+/* lifted and lit under the mouse or the keyboard's focus; not on a touch screen, where a tap
+   leaves the hover behind it (as if it were still pressed, or pressed just once) */
+[data-input="keys"] .button:hover,
 .button:focus-visible {
   outline: none;
   transform: translateY(-2px);
   box-shadow:
     0 0 26px currentColor,
     inset 0 0 14px color-mix(in srgb, currentColor 50%, transparent);
+}
+
+/* a key on screen held down (ui/hud.js): pressed in and lit, at once, for as long as it is */
+.button.is-held {
+  transform: translateY(2px) scale(0.95);
+  background-color: color-mix(in srgb, currentColor 30%, var(--panel-bg));
+  box-shadow:
+    0 0 26px currentColor,
+    inset 0 0 22px color-mix(in srgb, currentColor 65%, transparent);
+  transition: none;
 }
 
 .button--primary {
@@ -544,6 +556,26 @@ kbd {
   }
 }
 
+/* phones held sideways: the logo sized by the height, so it and the line under it stay above the
+   car instead of covering it (by the width alone it would be its widest on a screen 350px low) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .hud__menu {
+    padding-top: calc(2vh + var(--safe-top));
+  }
+
+  .logo__script {
+    font-size: clamp(56px, 26vh, 152px);
+  }
+
+  .logo__caps {
+    font-size: clamp(14px, 6vh, 42px);
+  }
+
+  .hud__best {
+    font-size: 15px;
+  }
+}
+
 .hud__best {
   margin: 0.4em 0 0;
   letter-spacing: 0.2em;
@@ -618,9 +650,10 @@ kbd {
   outline-offset: 4px;
 }
 
+/* dimmed, not gone: caught between blinks (a glance, a screenshot), the screen still says what to do */
 @keyframes press-start {
   65% {
-    opacity: 0;
+    opacity: 0.25;
   }
 }
 
@@ -631,6 +664,13 @@ kbd {
   letter-spacing: 0.08em;
   opacity: 0.85;
   text-shadow: 2px 2px 0 var(--ui-deep);
+}
+
+/* held sideways already: nothing to tell but the full screen, which a tap shows anyway */
+@media (orientation: landscape) {
+  .hud__start-note {
+    display: none;
+  }
 }
 
 /* what to play in place of PRESS START and the best scores, a card each */
@@ -661,7 +701,7 @@ kbd {
   }
 }
 
-/* phones held sideways: the names alone, all four side by side */
+/* phones held sideways: the names alone, all four side by side, smaller (FREE RIDE on one line) */
 @media (max-height: 500px) and (orientation: landscape) {
   .hud__games > .button-grid {
     --columns: 4;
@@ -669,6 +709,14 @@ kbd {
 
   .hud__game-about {
     display: none;
+  }
+
+  .button-grid > .button.hud__game {
+    font-size: 20px;
+  }
+
+  .hud__game-best {
+    font-size: 14px;
   }
 }
 
@@ -1936,6 +1984,26 @@ kbd {
 
   .hud__gameover-actions {
     gap: 8px;
+  }
+
+  /* lines over the scene (the wreck, the sun, the palms right behind them on a small screen): a
+     panel's backing to read them by, the record as clear as the rest */
+  .hud__best,
+  .hud__facts,
+  .hud__final-best,
+  .hud__new-best,
+  .hud__gameover-hint {
+    padding: 1px 10px;
+    background-color: var(--panel-bg);
+  }
+
+  .hud__final-best {
+    opacity: 1;
+  }
+
+  /* counted, the score stays lit after its flashes: blinking down, it reads as greyed out */
+  .hud__final-score.is-final {
+    animation: score-flash var(--flash) steps(1) var(--flashes);
   }
 }
 

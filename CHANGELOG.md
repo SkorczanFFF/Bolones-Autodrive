@@ -179,6 +179,12 @@ lets you recolor and tweak everything.
 
 ### Fixed
 
+- A phone held sideways: the logo as big as the screen's height allows, the records under it clear
+  of the car, no note to turn the phone (it is turned); the list's cards smaller, FREE RIDE on one
+  line, MENU under them on the screen. Game over's lines over the wreck read on a backing and the
+  score stays lit once counted (blinking, it looked greyed out). The keys on screen show pressed
+  for as long as they are held, and on a touch screen a tap no longer leaves a button looking
+  lifted and lit. On every screen PRESS START dims between blinks rather than going out.
 - A crushed traffic car keeps its lines: what lies inside it between its cabin and its body (the
   cabin's floor and the deck under it) is no longer drawn. Crushed hard, it came out through the
   body as dark panels covering its lines; the Bolones, one shell, never had it.

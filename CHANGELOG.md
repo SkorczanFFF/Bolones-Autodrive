@@ -184,6 +184,21 @@ lets you recolor and tweak everything.
 
 ### Fixed
 
+- A car that comes down on its roof lies on it, crushed, not sunk in the road: now and then (most
+  often the Honeker, its roof flat and tall) the crushed roof's shape came out broken, the physics
+  refused it and the car went on with no roof to lie on, down into the road as deep as its roof
+  stands over its windows (half a metre on the Honeker), the crash stalling a frame.
+- The car driven, crashing while it leans into a lane change, no longer lies in the road (or above
+  it) on its side or its roof: its body, frozen leaning, sat a few degrees off where the physics had
+  it.
+- Two cars that crashed into each other no longer sink into each other when they meet again after
+  one has turned over (rolled onto its side, spun round): the Bolones' front, driven into the roof
+  of a car it had hit before, lying on its side, went in as deep as their first crash had crushed
+  (tens of centimetres, the more the harder that crash) before they were pushed apart. They meet
+  anew now, through faces never crushed: a dent where they touch, held there.
+- A crash starts where the cars first touch: its frozen first moment showed them already in each
+  other, undented, as far as a frame takes them (some 10 cm on average at the start, 20 and more
+  faster or on a slow device).
 - A phone held sideways: the logo as big as the screen's height allows, the records under it clear
   of the car, no note to turn the phone (it is turned); the list's cards smaller, FREE RIDE on one
   line, MENU under them on the screen. Game over's lines over the wreck read on a backing and the

@@ -89,6 +89,14 @@ describe("car steering", () => {
     expect(Math.abs(car.chassis.rotation.z)).toBeLessThan(0.005);
   });
 
+  it("is upright on its wheels for a crash, leaning into a lane change no more", () => {
+    const car = setup();
+    drive(car, 0.3, 1, 60);
+    expect(Math.abs(car.chassis.rotation.z)).toBeGreaterThan(0.5 * CAR.handling.roll.max);
+    car.upright(); // as the crash measured it: on its roof or its side, not in the road
+    expect(car.chassis.quaternion.equals(new THREE.Quaternion())).toBe(true);
+  });
+
   it("tells how fast it goes across the road, for a crash", () => {
     const car = setup();
     drive(car, 0.5, 1, 60);

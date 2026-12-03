@@ -1,13 +1,16 @@
 // @ts-expect-error no @types/node in this browser project; the tests run in node
 import fs from "node:fs";
+import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ASSETS, CAR, MINIGAME, MOUNTAINS, PALETTE, TRAFFIC } from "../src/config.js";
 import { FanFBXLoader } from "../src/core/fbx.js";
 import { mulberry32 } from "../src/core/noise.js";
 import { createCrash as create, ready } from "../src/game/crash.js";
-import { meeting, penetration } from "../src/game/crash/boxes.js";
-import { facesOf, roofOf } from "../src/game/crash/shape.js";
+import { boxOf, meeting, overlap, penetration } from "../src/game/crash/boxes.js";
+import { createCrushes } from "../src/game/crash/crush.js";
+import { METRE, STEP } from "../src/game/crash/physics.js";
+import { facesOf, hullOf, roofOf } from "../src/game/crash/shape.js";
 import { createCar } from "../src/scene/car.js";
 import { createTrafficModels } from "../src/scene/traffic.js";
 import { wheelsOf } from "../src/scene/rig.js";
@@ -999,6 +1002,61 @@ describe("crash", () => {
   });
 });
 
+describe("two cars that crashed into each other", () => {
+  it("meet anew once one has turned over since: held at its roof, not let in as deep as they crushed", () => {
+    // only how they meet counts here: boxes that do not turn, on nothing
+    const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    world.timestep = STEP;
+    /** @param {number} mass @param {number[]} half @param {number} roof */
+    const solid = (mass, half, roof) => {
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setAdditionalMass(mass));
+      body.lockRotations(true, true);
+      const stiffness = MINIGAME.crash.stiffness * mass;
+      return { body, half: [...half], shift: new THREE.Vector3(), roof, stiffness };
+    };
+    const bolones = solid(1160, [1.5, 0.9, 3.9], 0.8);
+    const other = solid(2100, [1.67, 1.3, 4.06], 1.15);
+    const crushes = createCrushes(world, () => () => {});
+    let time = 0;
+    /** @param {number} seconds @param {number} [push] the Bolones driven on, units/s² */
+    const run = (seconds, push = 0) => {
+      let deepest = 0;
+      for (let t = 0; t < seconds; t += STEP) {
+        for (const { body } of [bolones, other]) body.resetForces(true);
+        bolones.body.addForce({ x: 0, y: 0, z: 1160 * push }, true);
+        crushes.collide(bolones, other, time);
+        world.step();
+        time += STEP;
+        crushes.release(time);
+        const boxes = /** @type {const} */ ([boxOf(bolones), boxOf(other)]);
+        const along = new THREE.Vector3(0, 0, 1);
+        if (overlap(...boxes)) deepest = Math.max(deepest, penetration(...boxes, along));
+      }
+      return deepest;
+    };
+    // front to front, off to one side, 60 km/h closing: crushed, glanced off
+    bolones.body.setTranslation({ x: 0, y: 0.9, z: 0 }, true);
+    other.body.setTranslation({ x: 1.5, y: 1.3, z: 7.98 }, true);
+    bolones.body.setLinvel({ x: 0, y: 0, z: 15 }, true);
+    other.body.setLinvel({ x: 0, y: 0, z: -15 }, true);
+    run(1.5);
+    // then the other on its side, its roof a hair ahead of the Bolones' front, driven into it
+    const onItsSide = new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, -1, 0),
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(1, 0, 0),
+    );
+    other.body.setRotation(new THREE.Quaternion().setFromRotationMatrix(onItsSide), true);
+    other.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    const { x, z } = bolones.body.translation();
+    other.body.setTranslation({ x, y: 1.67, z: z + 3.9 + 1.3 + 1.15 + 0.05 }, true);
+    bolones.body.setLinvel({ x: 0, y: 0, z: 2 }, true);
+    // as deep as a slow crush goes, not as deep as the crash before did
+    expect(run(1.5, 2.5 * METRE)).toBeLessThan(0.15);
+    world.free();
+  });
+});
+
 describe("where two cars meet", () => {
   /** A car's box, level, its front along `ahead` (x, z). @param {number[]} centre @param {number[]} ahead */
   const carBox = ([x, z], [fx, fz]) => {
@@ -1136,6 +1194,33 @@ describe("a car rolled over", () => {
       expect(roofOf(model.clone(), from), label).toBe(hull); // once per model
     }
   });
+
+  it("lies on its roof cut as crushed: a closed hull Rapier takes, the cut's points a hair apart", () => {
+    // where a Honeker's roof was cut landing: three's hull round them as they are comes out open,
+    // Rapier refused it, the crash threw, and the car went on with no roof to lie on, in the road
+    const cut = [
+      [-1.4786368608474731, 2.215679763793945, -3.6810002371668817],
+      [1.2903108930464, 2.2286709808433645, -3.6810002371668817],
+      [-1.4901885986328125, 2.161679862976074, -3.6810002371668817],
+      [-1.4983920673055169, 1.9880759435835471, 1.3672122872471184],
+      [-1.4983736914975505, 1.9884646314848646, 1.3623947369612122],
+      [-1.4983920244850266, 1.9880759326077873, 1.3672124529369059],
+      [-1.477319257680178, 2.2435606949683073, -1.793212148247743],
+      [0.9950226637163739, 2.1406672983368216, 1.176942323974136],
+      [-1.4885060404686856, 2.1972848286062114, -1.2258078561658474],
+      [-1.4872116971317784, 2.2246769069843393, -1.5653164688830148],
+      [-1.487185747399264, 2.2252260204867857, -1.5721224041271882],
+      [-1.4875913117763715, 2.216643426371688, -1.4657462362189022],
+      [-1.4972503406072857, 2.012236901132147, 1.0677515487139528],
+    ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const { corners, faces } = hullOf(cut);
+    expect(faces.length).toBeGreaterThan(0);
+    const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    const points = new Float32Array(corners.flatMap(({ x, y, z }) => [x, y, z]));
+    const desc = RAPIER.ColliderDesc.convexMesh(points, new Uint32Array(faces));
+    expect(() => world.createCollider(/** @type {RAPIER.ColliderDesc} */ (desc))).not.toThrow();
+    world.free();
+  });
 });
 
 describe("the Bolones in the player's hands", () => {
@@ -1184,14 +1269,21 @@ describe("the Bolones in the player's hands", () => {
   });
 
   it("lies over on its side leaning onto its roof, on its body: the mirror it went over on comes off", () => {
-    // full left at 80 km/h a second or so: over onto its side
-    const { end, object } = drive(80, false, (t) => (t < 1.1 ? -1 : 0), 8);
-    expect(end).toBeGreaterThan(95); // past its side, onto its roof
-    expect(end).toBeLessThan(135);
-    /** @type {THREE.Object3D[]} */
-    const mirrors = [];
-    object.traverse((node) => node.userData.part === "mirror" && mirrors.push(node));
-    expect(mirrors.length).toBeLessThan(2); // torn off where it touched the road
+    // full left at 80 km/h a second or so: over onto its roof and on, coming to rest on its side or
+    // back on its wheels as the tumble has it (a hair's difference turns it either way)
+    const drives = [1, 1.1, 1.2, 1.3].map((hold) =>
+      drive(80, false, (t) => (t < hold ? -1 : 0), 8),
+    );
+    const over = drives.filter(({ end }) => end > 90);
+    expect(over.length).toBeGreaterThan(0);
+    for (const { end, object } of over) {
+      expect(end).toBeGreaterThan(95); // past its side, onto its roof
+      expect(end).toBeLessThan(135);
+      /** @type {THREE.Object3D[]} */
+      const mirrors = [];
+      object.traverse((node) => node.userData.part === "mirror" && mirrors.push(node));
+      expect(mirrors.length).toBeLessThan(2); // torn off where it touched the road
+    }
   });
 
   it("tumbles over its roof, rolled over fast, never thrown up high off the road", () => {

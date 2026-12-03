@@ -162,11 +162,11 @@ export function createCrash(scene, cars, posts = () => [], random = Math.random)
    * A car as the parts torn off meet it: one hull round all of its body, not its pieces (a flat
    * part caught between two of them would stay in the car).
    *
-   * @param {THREE.Vector3[]} corners its body's, in the body's frame
+   * @param {Hull} hull round its body's corners, in the body's frame
    * @param {RAPIER.RigidBody} body
    */
-  const coverCollider = (corners, body) => {
-    const collider = hullCollider(hullOf(corners), body);
+  const coverCollider = (hull, body) => {
+    const collider = hullCollider(hull, body);
     collider.setCollisionGroups(groups(HULLS, PARTS));
     return collider;
   };
@@ -301,7 +301,7 @@ export function createCrash(scene, cars, posts = () => [], random = Math.random)
     world.createCollider(metal(shape).setTranslation(0, (high + bottom) / 2, 0), body);
     if (high < top) hullCollider(hullOf(frame.slice(4)), body);
     const cabin = shell.faces.length ? hullCollider(shell, body) : undefined;
-    const cover = coverCollider([...frame, ...shell.corners], body);
+    const cover = coverCollider(hullOf([...frame, ...shell.corners]), body);
     return { shell, frame, cabin, cover };
   }
 
@@ -427,14 +427,15 @@ export function createCrash(scene, cars, posts = () => [], random = Math.random)
    * A car rolled over coming down on its roof (or its side) faster than a nudge, before a step:
    * the roof crushes where it lands, as a front does on a wall (MINIGAME.crash.stiffness), as
    * deep as the speed it comes down at there takes. It comes down on an edge first: that crushes,
-   * the rest less or not at all, so not flat. Then the car lies on it crushed: the roof's corners
-   * are cut off where the crush ends.
+   * the rest less or not at all, so not flat. Then the car lies on it crushed: the roof is cut off
+   * where the crush ends (its new colliders in place before the old ones go: never without a roof
+   * to lie on).
    *
    * @param {Body} entry
    */
   function land(entry) {
     const { body, cabin } = entry;
-    const { corners } = entry.shell;
+    const { corners, faces } = entry.shell;
     if (!cabin || entry.landings >= LANDINGS || time < entry.landed + LANDED) return;
     const turn = rotation(body.rotation());
     if (UP.clone().applyQuaternion(turn).y > OVER[0]) return; // on its wheels, its roof up
@@ -450,34 +451,35 @@ export function createCrash(scene, cars, posts = () => [], random = Math.random)
       if (down > fall && p.y < down * STEP + TOUCH) [fall, point] = [down, p.clone()]; // this step
     }
     if (!point) return;
+    const deep = fall * Math.sqrt(1 / giving(body, point, UP) / entry.stiffness);
+    // the corners beyond where the crush ends cut off there (its plane: up, in the body's frame),
+    // the roof's edges across it cut where they cross it
+    const back = turn.invert();
+    const up = UP.clone().applyQuaternion(back);
+    const plane = point.clone().sub(at).applyQuaternion(back).dot(up) + deep;
+    const over = corners.map((corner) => corner.dot(up) - plane); // < 0: crushed
+    const left = corners.filter((_, i) => over[i] >= 0);
+    faces.forEach((i, k) => {
+      const j = faces[k - (k % 3) + ((k + 1) % 3)]; // each edge once (its other side runs j to i)
+      if (over[i] < 0 && over[j] > 0) {
+        left.push(corners[i].clone().lerp(corners[j], over[i] / (over[i] - over[j])));
+      }
+    });
+    const shell = hullOf(left);
+    const around = hullOf([...entry.frame, ...shell.corners]);
+    if (!shell.faces.length || !around.faces.length) return; // no hull to lie on: not this step
     entry.landings++;
     entry.landed = time;
-    const deep = fall * Math.sqrt(1 / giving(body, point, UP) / entry.stiffness);
     // the road is under all of it: how deep alone says what crushes
     const dent = entry.struck(
       { point, into: UP.clone(), plane: deep, reach: Infinity, tall: Infinity },
       fall,
     );
     dents.push({ set: dent.set, progress: 1, shown: 0 });
-    // the corners beyond where the crush ends cut off there (its plane: up, in the body's frame)
-    const back = turn.invert();
-    const up = UP.clone().applyQuaternion(back);
-    const plane = point.clone().sub(at).applyQuaternion(back).dot(up) + deep;
-    const over = corners.map((corner) => corner.dot(up) - plane); // < 0: crushed
-    const left = corners.filter((_, i) => over[i] >= 0);
-    corners.forEach((corner, i) => {
-      if (over[i] >= 0) return;
-      corners.forEach((other, j) => {
-        if (over[j] > 0) left.push(corner.clone().lerp(other, over[i] / (over[i] - over[j])));
-      });
-    });
-    const shell = hullOf(left);
-    if (!shell.faces.length) return;
+    const [roof, cover] = [hullCollider(shell, body), coverCollider(around, body)];
     world.removeCollider(cabin, false);
-    entry.cabin = hullCollider(shell, body);
-    entry.shell = shell;
     world.removeCollider(entry.cover, false);
-    entry.cover = coverCollider([...entry.frame, ...shell.corners], body);
+    Object.assign(entry, { cabin: roof, cover, shell });
   }
 
   /** @type {ReturnType<typeof createCrushes<Party>>} */

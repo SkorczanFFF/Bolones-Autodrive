@@ -55,6 +55,7 @@ import {
  *
  * @typedef {object} Crush two solids crushing into each other
  * @property {THREE.Vector3} facing the normal they met along, in the first one's frame
+ * @property {THREE.Vector3} faced the same, in the second one's frame
  * @property {number} e coefficient of restitution of this crash
  * @property {number} capacity how deep the crumple zones go together, units; beyond, solid
  * @property {number} deepest the most they have overlapped, units (past `capacity`: solid)
@@ -283,9 +284,12 @@ export function createCrushes(world, met) {
   function meet(a, b, [boxA, boxB], { depth, normal }, closing, k, meetings, again) {
     const speed = Math.max(0, closing);
     const e = restitution.atRest * Math.exp(-speed / METRE / restitution.falloff);
-    const facing = normal.clone().applyQuaternion(rotation(a.body.rotation()).invert());
+    const [facing, faced] = [a, b].map((solid) =>
+      normal.clone().applyQuaternion(rotation(solid.body.rotation()).invert()),
+    );
     const crush = {
       facing,
+      faced,
       e,
       capacity: depth,
       deepest: depth,
@@ -406,13 +410,22 @@ export function createCrushes(world, met) {
       // side: the faces they met through no longer keep them apart, they meet again through
       // the faces they overlap least across. Met wide, what their crumple zones took up is no
       // overlap (a fast crush goes deeper than the fronts are wide): they stay in each other,
-      // corners glance off. Only touched, they crash when they close fast enough.
+      // corners glance off. Turned on each other since (one rolled over, spun round), they meet
+      // anew: through other faces, which the crush before knows nothing of (it would let them in
+      // as deep as it went). Only touched, they crash when they close fast enough.
       const facing = level(last.facing.clone().applyQuaternion(turn));
       const stale = penetration(boxA, boxB, facing) + (last.cut ?? 0);
       const done = last.free !== undefined || stale > last.capacity;
       const wide = (last.share ?? 0) >= interlock.overlap;
       const beyond = stale - (wide ? last.deepest : 0);
-      if (done && least.normal.dot(facing) < Math.SQRT1_2 && beyond > least.depth + SLACK) {
+      const turned =
+        !isPost(b) &&
+        last.facing
+          .clone()
+          .applyQuaternion(turn)
+          .dot(last.faced.clone().applyQuaternion(rotation(b.body.rotation()))) < Math.SQRT1_2;
+      const slidPast = least.normal.dot(facing) < Math.SQRT1_2 && beyond > least.depth + SLACK;
+      if (done && (turned || slidPast)) {
         crush = undefined;
       } else if (last.nudge && -relative.dot(facing) >= nudge * METRE) {
         crush = undefined;

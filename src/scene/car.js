@@ -130,7 +130,10 @@ export function createCar({ scene, models, materials, vehicle }) {
   return {
     group,
     wreck,
-    /** The body (wheels and mirrors excluded) in the wreck node's frame. */
+    /**
+     * The crash's box in the wreck node's frame: the body, not its mirrors (a traffic car's
+     * hitbox, scene/traffic.js).
+     */
     box,
     /** kg, in a crash */
     mass,
@@ -170,6 +173,15 @@ export function createCar({ scene, models, materials, vehicle }) {
     /** A steering key was released: the speed drops right away. */
     release() {
       speed *= s.releaseDamp;
+    },
+
+    /**
+     * A crash takes the car (game/crash.js): its body upright on its wheels, rolled no more, as
+     * the crash measured it (game/crash/shape.js, once): its springs lean it from there. Left
+     * leaning into a lane change, it would lie in the road on its side or its roof, or stand off it.
+     */
+    upright() {
+      chassis.rotation.z = 0;
     },
 
     /**

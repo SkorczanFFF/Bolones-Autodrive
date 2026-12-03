@@ -189,7 +189,7 @@ describe("traffic models", () => {
   });
 
   it("give a crash points to bend all along the body, at least every 15 cm", () => {
-    models.forEach((model, i) => {
+    models.forEach((model) => {
       const position = /** @type {THREE.Mesh} */ (model.children[0]).geometry.getAttribute(
         "position",
       );

@@ -17,7 +17,7 @@ import { settle } from "../core/tween.js";
 export function createGameCamera({ view, car, tweens }) {
   const { camera, controls } = view;
   // a car taller than the Bolones (driven in its place) is looked over from as much higher
-  const rise = new THREE.Vector3(0, car.rise ?? 0, 0);
+  const rise = new THREE.Vector3(0, car.rise, 0);
   const cameraTarget = new THREE.Vector3().fromArray(SCENE.camera.target).add(rise);
   const homePosition = new THREE.Vector3().fromArray(SCENE.camera.position).add(rise);
   const gamePosition = new THREE.Vector3().fromArray(SCENE.camera.gamePosition).add(rise);

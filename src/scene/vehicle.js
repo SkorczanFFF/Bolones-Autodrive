@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import { CAR } from "../config.js";
-import { partOf, wheelsOf } from "./rig.js";
+import { wheelsOf } from "./rig.js";
 import { createTrafficModels } from "./traffic.js";
 import { TRAFFIC_MODELS } from "./trafficModels.js";
-import { solidMeshes } from "./wire.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -73,12 +72,12 @@ export function buildTrafficCar(label, materials) {
   const group = new THREE.Group().add(wreck);
   group.position.y = CAR.lift;
   group.updateMatrixWorld(true);
-  // the crash's box: the body's, bumpers too, not its mirrors' (they come off)
-  const box = new THREE.Box3();
-  for (const mesh of solidMeshes(body)) {
-    if (partOf(mesh, body)?.userData.part !== "mirror") box.expandByObject(mesh);
-  }
-  box.translate(group.position.clone().negate());
+  // the crash's box: the traffic's (scene/traffic.js hitbox), turned round as the body is
+  const { min, max } = model.userData.hitbox;
+  const box = new THREE.Box3(
+    new THREE.Vector3(-max[0], min[1], -max[2]),
+    new THREE.Vector3(-min[0], max[1], -min[2]),
+  );
 
   return {
     group,

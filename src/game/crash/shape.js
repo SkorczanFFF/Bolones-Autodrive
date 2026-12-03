@@ -14,6 +14,7 @@ const roofs = new WeakMap();
 /** @type {WeakMap<THREE.BufferGeometry, import("./crush.js").Faces>} by the model's body */
 const faces = new WeakMap();
 const FACE_STEP = 0.05 * METRE; // the depths a car's ends are measured at
+const WELD = 1e-4; // units: points of a hull closer than this are one
 
 /**
  * How high a car's ends stand (its length is its z), from the road: at each depth in from either
@@ -74,17 +75,24 @@ export function facesOf(object, floor) {
 
 /**
  * The convex hull round points (three's: Rapier's own keeps every point, and with many in a plane,
- * a crush's cut, falls through the road).
+ * a crush's cut, falls through the road), closed: each edge between two of its triangles, as
+ * Rapier takes it (game/crash.js). Points closer than WELD are one: round twins a hair apart (a
+ * crush's cut has them) three's comes out open.
  *
  * @param {THREE.Vector3[]} points
- * @returns {Hull} none (no faces) for fewer than four
+ * @returns {Hull} none (no faces) for fewer than four, or if three's still comes out open
  */
 export function hullOf(points) {
   /** @type {Hull} */
   const hull = { corners: [], faces: [] };
-  if (points.length < 4) return hull;
+  const apart = new Map();
+  for (const p of points) {
+    const key = [p.x, p.y, p.z].map((value) => Math.round(value / WELD)).join();
+    if (!apart.has(key)) apart.set(key, p);
+  }
+  if (apart.size < 4) return hull;
   const index = new Map();
-  for (const { edge } of new ConvexHull().setFromPoints(points).faces) {
+  for (const { edge } of new ConvexHull().setFromPoints([...apart.values()]).faces) {
     const loop = [];
     let side = edge;
     do {
@@ -94,7 +102,15 @@ export function hullOf(points) {
     } while ((side = side.next) !== edge);
     for (let i = 1; i + 1 < loop.length; i++) hull.faces.push(loop[0], loop[i], loop[i + 1]);
   }
-  return hull;
+  /** @type {Map<string, number>} how many triangles each edge is a side of */
+  const edges = new Map();
+  hull.faces.forEach((a, i) => {
+    const b = hull.faces[i - (i % 3) + ((i + 1) % 3)];
+    const key = a < b ? `${a} ${b}` : `${b} ${a}`;
+    edges.set(key, (edges.get(key) ?? 0) + 1);
+  });
+  const closed = [...edges.values()].every((count) => count === 2);
+  return closed ? hull : { corners: [], faces: [] };
 }
 
 /**

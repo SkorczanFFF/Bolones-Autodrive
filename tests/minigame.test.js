@@ -59,7 +59,10 @@ describe("crash", () => {
       group: new THREE.Group(),
       wreck: bolones.object,
       box: bolones.box,
+      mass: bolones.mass,
+      label: bolones.label,
       sideways: 0,
+      upright() {},
       getBounds: (/** @type {THREE.Box3} */ box) =>
         box.setFromCenterAndSize(new THREE.Vector3(0, 1, 0), wide),
     };
@@ -112,6 +115,47 @@ describe("crash", () => {
     for (const other of traffic()) expect(drawnFar(other)).toBe(!dented.includes(other));
     minigame.reset();
   });
+
+  it("starts the crash where the cars first touched, not a frame's way into each other", () => {
+    const scene = new THREE.Scene();
+    const bolones = testCar(0, 0, [40, 2.6, 7.8], CAR.mass, 0);
+    scene.add(bolones.object);
+    const bounds = new THREE.Box3().setFromCenterAndSize(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(40, 2, 4),
+    );
+    const car = {
+      group: new THREE.Group(),
+      wreck: bolones.object,
+      box: bolones.box,
+      mass: bolones.mass,
+      label: bolones.label,
+      sideways: 0,
+      upright() {},
+      getBounds: (/** @type {THREE.Box3} */ box) => box.copy(bounds),
+    };
+    const minigame = createMinigame(
+      /** @type {any} */ ({ scene, car, materials: testMaterials(), palms: [], rocks: [] }),
+    );
+    minigame.spawning = true;
+    let hit = false;
+    // fast: a frame takes the traffic further than a unit
+    for (let i = 0; i < 60 * 30 && !hit; i++) hit = minigame.update(1 / 60, 3).crashed;
+    expect(hit).toBe(true);
+    const reaches = scene.children
+      .filter(({ userData }) => userData.label)
+      .map((other) => {
+        other.updateMatrix();
+        const { min, max } = other.userData.reach;
+        return new THREE.Box3().setFromArray([...min, ...max]).applyMatrix4(other.matrix);
+      });
+    const met = reaches.filter(
+      ({ min, max }) => max.z > bounds.min.z - 1e-6 && min.z < bounds.max.z,
+    );
+    expect(met).toHaveLength(1);
+    expect(met[0].max.z).toBeCloseTo(bounds.min.z, 6); // touching, not in it
+    minigame.reset();
+  });
 });
 
 describe("warm-up", () => {
@@ -124,7 +168,13 @@ describe("warm-up", () => {
     scene.add(bolones.object);
     const body = /** @type {THREE.Mesh} */ (bolones.object.children[0]);
     const [geometry, at] = [body.geometry, bolones.object.position.clone()];
-    const car = { wreck: bolones.object, box: bolones.box };
+    const car = {
+      wreck: bolones.object,
+      box: bolones.box,
+      mass: bolones.mass,
+      label: bolones.label,
+      upright() {},
+    };
     const minigame = createMinigame(
       /** @type {any} */ ({ scene, car, materials, palms: [], rocks: [] }),
     );

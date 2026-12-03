@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CAR, MINIGAME, SPAWN, SPEED, TEXT, TRAFFIC, WORLD } from "../config.js";
+import { CAR, MINIGAME, SPAWN, SPEED, TRAFFIC, WORLD } from "../config.js";
 import { createRandom, pick, randomIn, randomInt } from "../core/random.js";
 import { wheelsOf } from "../scene/rig.js";
 import { createSpawner } from "../scene/spawner.js";
@@ -292,20 +292,42 @@ export function createMinigame({ scene, car, materials, palms, rocks }) {
   };
 
   /**
-   * The Bolones in a crash (game/crash.js).
+   * The Bolones in a crash (game/crash.js), its body upright on its wheels (car.upright).
    *
    * @param {THREE.Vector3} velocity over the road
    * @returns {import("./crash.js").Car}
    */
-  const bolones = (velocity) => ({
-    object: car.wreck,
-    box: car.box,
-    mass: car.mass ?? CAR.mass,
-    velocity,
-    color: colorOf(materials.wire.bolones),
-    label: car.label ?? TEXT.bolones,
-    onCrash: lampsOut(car.wreck, materials.solid.bolones), // a traffic car driven in its place
-  });
+  const bolones = (velocity) => {
+    car.upright();
+    return {
+      object: car.wreck,
+      box: car.box,
+      mass: car.mass,
+      velocity,
+      color: colorOf(materials.wire.bolones),
+      label: car.label,
+      onCrash: lampsOut(car.wreck, materials.solid.bolones), // a traffic car driven in its place
+    };
+  };
+
+  /**
+   * Backs a car the Bolones ran into off to where they first touched, the shorter way (along the
+   * road head on, across it on a swipe): met a frame late, the crash would start (frozen a moment)
+   * with them as far in each other, undented, as a frame takes them.
+   *
+   * @param {THREE.Object3D} obstacle
+   * @param {THREE.Box3} bounds its reach in the world (carBounds overlaps it)
+   */
+  function backOff(obstacle, bounds) {
+    const [x, z] = /** @type {const} */ (["x", "z"]).map(
+      (axis) =>
+        Math.min(carBounds.max[axis], bounds.max[axis]) -
+        Math.max(carBounds.min[axis], bounds.min[axis]),
+    );
+    const [from, at] = [carBounds, bounds].map((box) => box.getCenter(new THREE.Vector3()));
+    if (x < z) obstacle.position.x += Math.sign(at.x - from.x) * x;
+    else obstacle.position.z += Math.sign(at.z - from.z) * z;
+  }
 
   /**
    * The Bolones ran into a car: they and the rest of the traffic go over to the physics
@@ -488,6 +510,7 @@ export function createMinigame({ scene, car, materials, palms, rocks }) {
           obstacle.updateMatrix(); // turned round, going the Bolones' way
           hitboxOf(obstacle, obstacleBounds, "reach").applyMatrix4(obstacle.matrix);
           if (carBounds.intersectsBox(obstacleBounds)) {
+            backOff(obstacle, obstacleBounds);
             hit(obstacle, world, level);
             return { crashed: true, scored };
           }

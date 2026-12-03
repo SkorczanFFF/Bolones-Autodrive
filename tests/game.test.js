@@ -51,6 +51,7 @@ function setup() {
   const car = {
     steering: false,
     softEdges: false,
+    rise: 0,
     group,
     reset() {},
     update: () => calls.carUpdate++,

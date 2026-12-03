@@ -3,7 +3,6 @@ import { centred } from "./carParts.js";
 import { decalParts } from "./decals.js";
 import {
   archLine,
-  bars,
   counterClockwise,
   creaseRuns,
   densify,
@@ -29,9 +28,12 @@ import {
   flatGeometry,
   glassTriangles,
   joined,
+  lampGeometry,
+  markParts,
   mergeParts,
   OFFSET,
   recessed,
+  single,
   surface,
   triangleFacing,
   withPolygons,
@@ -63,8 +65,6 @@ const FRAME = 0.07;
  * the line between them FACET of the half width out and INNER of the crown high (facets()).
  */
 const [FACET, INNER] = [0.55, 0.85];
-/** How much higher the middle of the roof is than its edges, metres, unless the model says. */
-const CROWN = 0.035;
 /** Across the roof and the screens (-1 left edge, 1 right): the facets' corners. */
 const ACROSS = [-1, -FACET, 0, FACET, 1];
 /** The drip rail along each side of the roof, this far under its edge, metres. */
@@ -111,7 +111,7 @@ function bodyGeometry(model) {
         new THREE.Vector3(side * (sideWidth(model, x, y) + OFFSET), y, x);
       parts.push(
         ...pieces(mark.outline, mark).map((bar) =>
-          fineFace(bar, at, new THREE.Vector3(side, 0, 0), STATION),
+          fineFace(bar, at, new THREE.Vector3(side, 0, 0)),
         ),
       );
     }
@@ -123,22 +123,13 @@ function bodyGeometry(model) {
   for (const { marks, z, facing } of [
     { marks: model.frontMarks, z: front + OFFSET, facing: 1 },
     { marks: model.rearMarks, z: rear - OFFSET, facing: -1 },
-    // a lamp with depth stands out of the front in a housing, its lit glass on it
-    { marks: model.lamps.filter(({ depth }) => depth), z: front, facing: 1 },
+    // the headlamps stand out of the front in housings, their lit glass on them
+    { marks: model.lamps, z: front, facing: 1 },
   ]) {
     const at = (/** @type {Point} */ [w, y]) => new THREE.Vector3(w, y, z);
-    const out = new THREE.Vector3(0, 0, facing);
-    for (const mark of mirrored(marks)) {
-      if (mark.depth) parts.push(raised(rectangle(mark), at, out, mark.depth, mark));
-      else {
-        for (const piece of pieces(rectangle(mark), mark)) {
-          parts.push(fineFace(piece, at, out, STATION));
-        }
-      }
-    }
+    parts.push(...markParts(marks, at, new THREE.Vector3(0, 0, facing)));
   }
 
-  if (!model.decals?.length) return centred(inside(leanEnds(withPolygons(parts), model)), model);
   // leaned, then its edges found once with the decals' (withPolygons)
   const body = mergeParts(parts);
   leanEnds(body.geometry, model);
@@ -254,39 +245,6 @@ function flareParts(model, width) {
       ),
     );
   });
-}
-
-/**
- * An outline standing `depth` out of a surface: its face, cut into bars and columns, and the walls
- * round it, with corners every STATION.
- *
- * @param {Point[]} rim convex
- * @param {(p: Point) => THREE.Vector3} at on the surface
- * @param {THREE.Vector3} out unit
- * @param {number} depth
- * @param {{ bars?: number, columns?: number }} cuts
- * @returns {Part}
- */
-function raised(rim, at, out, depth, cuts) {
-  const outline = densify(rim, STATION);
-  const top = (/** @type {Point} */ p) => at(p).addScaledVector(out, depth);
-  const centre = outline.reduce((sum, p) => sum.add(at(p)), new THREE.Vector3());
-  centre.divideScalar(outline.length);
-  const walls = outline.flatMap((p, i) => {
-    const q = outline[(i + 1) % outline.length];
-    const facing = at(p).add(at(q)).multiplyScalar(0.5).sub(centre); // out of the outline
-    return [
-      triangleFacing([at(p), at(q), top(q)], facing),
-      triangleFacing([at(p), top(q), top(p)], facing),
-    ];
-  });
-  return mergeParts([
-    ...pieces(outline, cuts).map((piece) => face(piece, top, out)),
-    joined(
-      walls,
-      walls.map(() => 0),
-    ),
-  ]);
 }
 
 /**
@@ -492,12 +450,11 @@ function lowerBody(model) {
     const centre = new THREE.Vector3(0, height, x);
     const at = (/** @type {Point} */ [w, y]) => new THREE.Vector3(w, y, x);
     parts.push(
-      joined(
+      single(
         outline.map((p, i) => {
           const q = outline[(i + 1) % outline.length];
           return triangleFacing([centre, at(p), at(q)], new THREE.Vector3(0, 0, facing));
         }),
-        outline.map(() => 0),
       ),
     );
   }
@@ -534,7 +491,7 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
     facets(s) *
     THREE.MathUtils.lerp(
       deckCrown(x),
-      cabin.crown ?? CROWN,
+      cabin.crown,
       THREE.MathUtils.clamp((y - foot) / (roof - foot), 0, 1),
     );
   /**
@@ -579,12 +536,6 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
 
   /** @type {Part[]} */
   const parts = [];
-  /** A recessed glass in an opening (polygons.js recessed()). @type {typeof recessed} */
-  const glass = (rim, triangles, at, out) => {
-    const pieces = recessed(rim, triangles, at, out);
-    parts.push(...pieces);
-    return pieces;
-  };
 
   // the strip round the profile: one polygon per run between creases, as prism(); the floor apart
   /** @type {Part[]} */
@@ -683,14 +634,12 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
     const outer = [...row(ACROSS, 0), ...row([...ACROSS].reverse(), 1)];
     strip.push(surface(zip(outer, rim, angle), at, out));
     runs.push(run);
-    glass(rim, ladder(bottom, top), at, out);
+    parts.push(recessed(rim, ladder(bottom, top), at, out));
   }
   parts.push(joined(strip, runs));
 
   // the sides, their windows set in, with points inside for a crash to bend
-  const panes = windows.map((window) =>
-    densify(rounded(window, cabin.windowCorners ?? 0, 1), STATION),
-  );
+  const panes = windows.map((window) => densify(rounded(window, cabin.windowCorners, 1), STATION));
   const steiner = fillPoints(outline, panes, ...SPARSE);
   // a flat rear's edge rises above the windscreen: the rail stops at its top
   const rearTop = Math.max(...outline.filter(([x]) => x === rearEnd).map(([, y]) => y));
@@ -701,7 +650,7 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
     const out = new THREE.Vector3(side, 0, 0);
     const at = (/** @type {Point} */ [x, y]) => new THREE.Vector3(side * halfWidth(y), y, x);
     parts.push(face(outline, at, out, [...panes, ...steiner]));
-    for (const pane of panes) glass(pane, glassTriangles(pane, STATION), at, out);
+    for (const pane of panes) parts.push(recessed(pane, glassTriangles(pane), at, out));
     // the drip rail, under the roof's edge
     /** @type {Point[]} */
     const rail = [
@@ -717,13 +666,7 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
     parts.push(...rearWall(model, { rearSection, edge, foot, halfWidth, point }));
   }
   if (!floor.length) throw new Error("a cabin's outline must close along its foot, on the deck");
-  return {
-    parts,
-    floor: joined(
-      floor,
-      floor.map(() => 0),
-    ),
-  };
+  return { parts, floor: single(floor) };
 }
 
 /**
@@ -835,27 +778,22 @@ function rearWall(model, { rearSection, edge, foot, halfWidth, point }) {
       doorRims,
       behind.map((w) => [[w, foot]]),
     ),
-    ...[...doorRims, ...wallRims].flatMap((window) =>
-      recessed(window, glassTriangles(window, STATION), at, out),
+    ...[...doorRims, ...wallRims].map((window) =>
+      recessed(window, glassTriangles(window), at, out),
     ),
   ];
 }
 
 /**
- * The headlamps, one geometry each, with `userData.polygons` (its outline): lines once it is out.
+ * The headlamps, one geometry each, on their housings (polygons.js lampGeometry).
  *
  * @param {SedanModel} model
  */
 function lampGeometries(model) {
   const front = ends(model)[1];
-  return mirrored(model.lamps).map((lamp) => {
-    const z = front + (lamp.depth ?? 0) + 2 * OFFSET; // on its housing, if it has one
-    const at = (/** @type {Point} */ [w, y]) => new THREE.Vector3(w, y, z);
-    return centred(
-      leanEnds(withPolygons([face(rectangle(lamp), at, new THREE.Vector3(0, 0, 1))]), model),
-      model,
-    );
-  });
+  return mirrored(model.lamps).map((lamp) =>
+    centred(leanEnds(lampGeometry(lamp, front + lamp.depth + 2 * OFFSET), model), model),
+  );
 }
 
 /**

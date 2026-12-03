@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { centred } from "./carParts.js";
 import {
   archLine,
   bars,
@@ -8,8 +9,6 @@ import {
   heightOn,
   mirrored,
   offsetArch,
-  pieces,
-  rectangle,
   rounded,
   SPARSE,
   STATION,
@@ -23,8 +22,8 @@ import {
   fineFace,
   flatGeometry,
   glassTriangles,
-  innerEdges,
-  joined,
+  lampGeometry,
+  markParts,
   OFFSET,
   recessed,
   withPolygons,
@@ -34,7 +33,6 @@ import {
  * @typedef {import("./outline.js").Point} Point
  * @typedef {import("./polygons.js").Part} Part
  * @typedef {import("./trafficModels.js").VanModel} VanModel
- * @typedef {import("./trafficModels.js").Mark} Mark
  * @typedef {{ x: number, y: number, w: number }} Spot a point on the body: along, up, across
  * @typedef {ReturnType<typeof vanContext>} VanContext what the sections of a van share
  */
@@ -45,6 +43,9 @@ const MIN_RADIUS = 0.02;
 const EPS = 5e-4;
 /** Segments round a fog lamp, and round a tail lamp: a hexagon, plain. */
 const [ROUND_SEGMENTS, TAIL_SEGMENTS] = [12, 6];
+/** Stations across half the windscreen (flat: the roof over it needs them to crown), up the
+ * corner windows. */
+const SCREEN_STEPS = 2;
 
 /** A point of the body in the scene's axes: across is x, along is z (the front faces +z). */
 const at3 = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w) =>
@@ -143,10 +144,8 @@ function vanContext(model) {
    * @param {(p: Point) => THREE.Vector3} at
    * @param {THREE.Vector3} out
    */
-  const glass = (rim, at, out, mirror = true) => {
-    const triangles = glassTriangles(rim, STATION);
-    for (const pane of recessed(rim, triangles, at, out)) add(pane, own("glass"), mirror);
-  };
+  const glass = (rim, at, out, mirror = true) =>
+    add(recessed(rim, glassTriangles(rim), at, out), own("glass"), mirror);
 
   // below the belt: each arch's edge and its flare's outer edge, the side panels' edges; the
   // bands under the flares end on the sill
@@ -178,9 +177,6 @@ function vanContext(model) {
   // how far across the wheel wells' inner walls stand: a little inside the tyres
   const wellHalf = Math.min(...wheel.track) / 2 - wheel.width / 2 - 0.03;
 
-  // stations across half the windscreen (flat: the roof over it needs them to crown), up the
-  // corner windows
-  const screenSteps = 2;
   const upright = steps(belt, gutter.y, STATION); // up the walls' rear edges and corners
   const [screenX, screenY] = cab.screenBottom;
   const [topX, topY] = cab.screenTop;
@@ -228,7 +224,6 @@ function vanContext(model) {
     rearW,
     frontW,
     wellHalf,
-    screenSteps,
     upright,
     screenX,
     screenY,
@@ -484,7 +479,6 @@ function addWalls({
   belt,
   gutter,
   tanRear,
-  screenSteps,
   screenY,
   upright,
   top,
@@ -495,7 +489,7 @@ function addWalls({
   own,
   glass,
 }) {
-  const paneUp = between(screenY, gutter.y, screenSteps); // up the pillar, beside a corner window
+  const paneUp = between(screenY, gutter.y, SCREEN_STEPS); // up the pillar, beside a corner window
   const wallPanels = distinct([tanRear, ...van.seams, cab.pillar]);
   for (const { x } of van.windows) {
     const fits = wallPanels.some(
@@ -533,20 +527,16 @@ function addWalls({
   // the blind panels and the louvres stand out of the walls
   const onWall = (/** @type {number} */ layer) => (/** @type {Point} */ p) =>
     wallAt(p).addScaledVector(wallNormal, OFFSET * layer);
-  for (const { x, y } of van.blanks ?? []) {
-    const inset = van.blankInset ?? 0;
+  const inset = van.blankInset;
+  for (const { x, y } of van.blanks) {
     const outer = rounded(box(x, y), van.windowCorners, 1);
-    add(fineFace(outer, onWall(1), wallNormal, STATION), own("mark"));
+    add(fineFace(outer, onWall(1), wallNormal), own("mark"));
     const inner = box([x[0] + inset, x[1] - inset], [y[0] + inset, y[1] - inset]);
-    add(
-      fineFace(rounded(inner, van.windowCorners / 2, 1), onWall(2), wallNormal, STATION),
-      own("mark"),
-    );
+    add(fineFace(rounded(inner, van.windowCorners / 2, 1), onWall(2), wallNormal), own("mark"));
   }
-  for (const { x, y, bars: count } of van.vents ?? []) {
-    for (const bar of bars(box(x, y), count)) {
-      add(fineFace(bar, onWall(1), wallNormal, STATION), own("mark"));
-    }
+  for (const { x, y, bars: count } of van.vents) {
+    for (const bar of bars(box(x, y), count))
+      add(fineFace(bar, onWall(1), wallNormal), own("mark"));
   }
 }
 
@@ -623,7 +613,6 @@ function addCab({
   gutter,
   tanFront,
   frontArc,
-  screenSteps,
   screenX,
   screenY,
   topX,
@@ -634,7 +623,7 @@ function addCab({
   glass,
 }) {
   const [ledgeX, ledgeY] = cab.ledge;
-  const across = between(-1, 1, 2 * screenSteps); // -1 left to 1 right
+  const across = between(-1, 1, 2 * SCREEN_STEPS); // -1 left to 1 right
   const frontTop = (/** @type {number} */ w) => at3(front, belt, w);
   const ledge = (/** @type {number} */ w) => at3(ledgeX, ledgeY, w);
   const screenBottom = (/** @type {number} */ w) => at3(screenX, screenY, w);
@@ -660,7 +649,7 @@ function addCab({
   const slope = screenBottom(0).distanceTo(screenTop(0));
   {
     const screenAt = (/** @type {Point} */ [w, s]) => screenBottom(w).lerp(screenTop(w), s / slope);
-    const sides = between(0, slope, screenSteps).slice(1);
+    const sides = between(0, slope, SCREEN_STEPS).slice(1);
     /** @type {Point[]} */
     const outline = [
       ...across.map((u) => /** @type {Point} */ ([u * cab.screenHalf, 0])),
@@ -702,7 +691,7 @@ function addCab({
     pillarTop,
   );
   {
-    const uv = between(0, 1, screenSteps);
+    const uv = between(0, 1, SCREEN_STEPS);
     /** @type {Point[]} [from the pillar, up] */
     const outline = [
       ...uv.map((u) => /** @type {Point} */ ([u, 0])),
@@ -744,7 +733,7 @@ function addCab({
       frontTop(van.panel),
     ];
     const raised = [
-      ...between(0, 1, screenSteps).map((u) => paneAt([u, 0])),
+      ...between(0, 1, SCREEN_STEPS).map((u) => paneAt([u, 0])),
       ledge(cab.ledgeHalf),
       frontTop(van.panel),
     ];
@@ -767,7 +756,6 @@ function addRoof({
   belt,
   gutter,
   tanRear,
-  screenSteps,
   topX,
   topY,
   top,
@@ -778,7 +766,7 @@ function addRoof({
 }) {
   /** @type {Spot[]} the gutter, from the windscreen's middle round to the tailgate's */
   const gutterRing = [
-    ...between(0, cab.screenHalf, screenSteps).map((w) => ({ x: topX, y: topY, w })),
+    ...between(0, cab.screenHalf, SCREEN_STEPS).map((w) => ({ x: topX, y: topY, w })),
     { x: cab.pillar, y: gutter.y, w: gutter.half },
     ...[...top]
       .reverse()
@@ -800,7 +788,7 @@ function addRoof({
   const rings = [
     gutterRing,
     ...roof.rounding.map(([d, share]) =>
-      insetRing(gutterRing, d, { cab, gutter, tanRear, screenSteps }).map((spot, i) => ({
+      insetRing(gutterRing, d, { cab, gutter, tanRear }).map((spot, i) => ({
         ...spot,
         y: THREE.MathUtils.lerp(gutterRing[i].y, roof.edge + crown(spot.w), share),
       })),
@@ -838,8 +826,7 @@ function addRoof({
 }
 
 /**
- * The marks on the front and rear faces, and what the van has of the fog lamps, the tail lamps,
- * the mudflaps and the frame.
+ * The marks on the front and rear faces, the fog lamps, the tail lamps, the mudflaps and the frame.
  *
  * @param {VanContext} context
  */
@@ -849,59 +836,49 @@ function addDetails({ van, front, rear, add, own }) {
     { marks: van.frontMarks, x: front + OFFSET, facing: 1 },
     { marks: van.rearMarks, x: rear - OFFSET, facing: -1 },
   ]) {
-    for (const mark of mirrored(marks)) {
-      for (const bar of pieces(rectangle(mark), mark)) {
-        add(
-          fineFace(bar, ([w, y]) => at3(x, y, w), new THREE.Vector3(0, 0, facing), STATION),
-          own("mark"),
-          false,
-        );
-      }
+    const at = (/** @type {Point} */ [w, y]) => at3(x, y, w);
+    for (const mark of markParts(marks, at, new THREE.Vector3(0, 0, facing))) {
+      add(mark, own("mark"), false);
     }
   }
-  if (fog) {
-    const lamp = new THREE.CylinderGeometry(fog.r, fog.r, fog.depth, ROUND_SEGMENTS)
-      .rotateX(Math.PI / 2)
-      .translate(fog.x, fog.y, front + fog.depth / 2);
-    // CylinderGeometry: the side (2 triangles a segment), then the two caps (1 a segment)
-    const sides = 2 * ROUND_SEGMENTS;
-    add(
-      builtIn(lamp, (t) => (t < sides ? 0 : 1)),
-      own("fog"),
-    );
-  }
+  const lamp = new THREE.CylinderGeometry(fog.r, fog.r, fog.depth, ROUND_SEGMENTS)
+    .rotateX(Math.PI / 2)
+    .translate(fog.x, fog.y, front + fog.depth / 2);
+  // CylinderGeometry: the side (2 triangles a segment), then the two caps (1 a segment)
+  add(
+    builtIn(lamp, (t) => (t < 2 * ROUND_SEGMENTS ? 0 : 1)),
+    own("fog"),
+  );
   // cut cones from the rear face back to the car's end, the lens their small end
-  if (tailLamps) {
-    const { w, y: ys, radius } = tailLamps;
-    const [base, lens] = radius;
-    for (const y of ys) {
-      // CylinderGeometry along y: its top (base) turned to the front, the bottom (lens) back
-      const lamp = new THREE.CylinderGeometry(base, lens, rear, TAIL_SEGMENTS)
-        .rotateX(Math.PI / 2)
-        .translate(w, y, rear / 2);
-      const sides = 2 * TAIL_SEGMENTS; // the side, then the two caps
-      add(
-        builtIn(lamp, (t) => (t < sides ? 0 : 1)),
-        own("tail"),
-      );
-    }
-  }
-  if (mudflaps) {
-    const { x, w, y } = mudflaps;
-    const flap = new THREE.BoxGeometry(w[1] - w[0], y[1] - y[0], 0.01).translate(
-      (w[0] + w[1]) / 2,
-      (y[0] + y[1]) / 2,
-      x,
+  const [base, lens] = tailLamps.radius;
+  for (const y of tailLamps.y) {
+    // CylinderGeometry along y: its top (base) turned to the front, the bottom (lens) back
+    const tail = new THREE.CylinderGeometry(base, lens, rear, TAIL_SEGMENTS)
+      .rotateX(Math.PI / 2)
+      .translate(tailLamps.w, y, rear / 2);
+    add(
+      builtIn(tail, (t) => (t < 2 * TAIL_SEGMENTS ? 0 : 1)),
+      own("tail"),
     );
-    add(byFaces(flap), own("mudflap"));
   }
-  if (frame) {
-    const { x, half: frameHalf, y } = frame;
-    // cut along it, for a crash to bend it
-    const [wide, long] = [2 * frameHalf, x[1] - x[0]];
-    const rails = new THREE.BoxGeometry(wide, y[1] - y[0], long, 1, 1, Math.ceil(long / STATION));
-    rails.translate(0, (y[0] + y[1]) / 2, (x[0] + x[1]) / 2);
-    add(byFaces(rails), "frame", false);
+  {
+    const { x, w, y } = mudflaps;
+    const flap = new THREE.BoxGeometry(w[1] - w[0], y[1] - y[0], 0.01);
+    add(byFaces(flap.translate((w[0] + w[1]) / 2, (y[0] + y[1]) / 2, x)), own("mudflap"));
+  }
+  {
+    // the chassis between the wheels, cut along it for a crash to bend it
+    const { x, half, y } = frame;
+    const long = x[1] - x[0];
+    const rails = new THREE.BoxGeometry(
+      2 * half,
+      y[1] - y[0],
+      long,
+      1,
+      1,
+      Math.ceil(long / STATION),
+    );
+    add(byFaces(rails.translate(0, (y[0] + y[1]) / 2, (x[0] + x[1]) / 2)), "frame", false);
   }
 }
 
@@ -928,31 +905,22 @@ function assembled({ van, front, length, right, whole }) {
       return /** @type {number} */ (ids.get(key));
     }),
   );
-  const { geometry } = joined(
+  const body = withPolygons(
     pieces.map(({ part }) => part),
-    pieces.map(() => 0),
+    polygon,
   );
-  geometry.userData.polygons = {
-    inner: innerEdges(geometry, polygon),
-    polygon: Uint32Array.from(polygon),
-  };
-
   // the lit lamps: the headlamps on the front face, the fog lamps' glass
   const { fogLamps: fog } = van;
-  const lit = (/** @type {Mark} */ mark, /** @type {number} */ x) =>
-    withPolygons([face(rectangle(mark), ([w, y]) => at3(x, y, w), new THREE.Vector3(0, 0, 1))]);
-  const glass = fog ? 2 * fog.r * 0.85 : 0;
+  const glass = 2 * fog.r * 0.85;
   const lamps = [
-    ...mirrored(van.lamps).map((mark) => lit(mark, front + 2 * OFFSET)),
-    ...(fog
-      ? mirrored([{ x: fog.x, y: fog.y, w: glass, h: glass, round: 0.5 }]).map((mark) =>
-          lit(mark, front + fog.depth + OFFSET),
-        )
-      : []),
+    ...mirrored(van.lamps).map((mark) => lampGeometry(mark, front + 2 * OFFSET)),
+    ...mirrored([{ x: fog.x, y: fog.y, w: glass, h: glass, round: 0.5 }]).map((mark) =>
+      lampGeometry(mark, front + fog.depth + OFFSET),
+    ),
   ];
   return {
-    body: geometry.translate(0, 0, -length / 2),
-    lamps: lamps.map((lamp) => lamp.translate(0, 0, -length / 2)),
+    body: centred(body, { length }),
+    lamps: lamps.map((lamp) => centred(lamp, { length })),
   };
 }
 
@@ -1057,10 +1025,10 @@ function bandPieces(xs, y0, y1, flareAt, snap) {
  *
  * @param {Spot[]} ring the gutter
  * @param {number} d
- * @param {{ cab: import("./trafficModels.js").VanCab, gutter: { y: number, half: number, rear: number }, tanRear: number, screenSteps: number }} shape
+ * @param {{ cab: import("./trafficModels.js").VanCab, gutter: { y: number, half: number, rear: number }, tanRear: number }} shape
  * @returns {Spot[]}
  */
-function insetRing(ring, d, { cab, gutter, tanRear, screenSteps }) {
+function insetRing(ring, d, { cab, gutter, tanRear }) {
   const [topX] = cab.screenTop;
   // the corner window's top edge, from the windscreen's corner to the pillar, moved in by d
   const [fx, fw] = [topX, cab.screenHalf];
@@ -1079,8 +1047,8 @@ function insetRing(ring, d, { cab, gutter, tanRear, screenSteps }) {
   const pillar = cab.pillar;
   const span = pillar - tanRear;
   return ring.map((spot, i) => {
-    if (i <= screenSteps) return { ...spot, x: frontX, w: (spot.w / cab.screenHalf) * cornerW };
-    if (i === screenSteps + 1) return { ...spot, x: pillarX, w: sideW };
+    if (i <= SCREEN_STEPS) return { ...spot, x: frontX, w: (spot.w / cab.screenHalf) * cornerW };
+    if (i === SCREEN_STEPS + 1) return { ...spot, x: pillarX, w: sideW };
     if (spot.w === gutter.half) {
       // along the side, as far between its ends as the gutter's point is between its own
       const t = (pillar - spot.x) / span;

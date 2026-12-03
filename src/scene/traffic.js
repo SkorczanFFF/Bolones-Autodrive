@@ -86,9 +86,8 @@ export function createTrafficModels(materials, label) {
     const { min, max } = new THREE.Box3().setFromObject(car);
     car.userData.hitbox = { min: min.toArray(), max: max.toArray() };
     // after the hitbox: in it, they would widen the physics' box (one mirror: shift it)
-    const { mirrors } = model;
-    for (const parts of mirrors ? mirrors.sides.map((side) => mirrorParts(mirrors, side)) : []) {
-      const mirror = apart(loose(parts, "mirror", model));
+    for (const side of model.mirrors.sides) {
+      const mirror = apart(loose(mirrorParts(model.mirrors, side), "mirror", model));
       car.add(dress(mirror, materials.solid.traffic, materials.wire.traffic));
     }
     car.updateMatrixWorld(true);
@@ -194,7 +193,7 @@ function loose(of, part, model) {
 function looseParts(model) {
   const { wheel } = model;
   return [
-    ...(model.spare ? [loose(spareParts(model), "spare", model)] : []),
+    ...(model.spare ? [loose(spareParts(wheel, model.spare), "spare", model)] : []),
     loose(
       [
         bumper(model.bumpers.front, model.length, -1),

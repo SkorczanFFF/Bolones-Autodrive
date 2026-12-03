@@ -3,8 +3,6 @@ import {
   densifyLine,
   ellipse,
   HOLE_SEGMENTS,
-  mirrored,
-  pieces,
   rectangle,
   rounded,
   sample,
@@ -14,7 +12,7 @@ import {
   builtIn,
   byFaces,
   face,
-  fineFace,
+  markParts,
   mergeParts,
   OFFSET,
   prism,
@@ -132,13 +130,13 @@ export function guardParts({ tubes, thick }) {
 }
 
 /**
- * The spare wheel, a car's own, standing up on its rear end (x = 0), looking back.
+ * The spare wheel, as the car's wheels, standing up on its rear end (x = 0), looking back.
  *
- * @param {{ wheel: Wheel, spare?: { y: number } }} model
+ * @param {Wheel} wheel
+ * @param {{ y: number }} spare its centre's height
  * @returns {Part[]}
  */
-export function spareParts({ wheel, spare }) {
-  const y = /** @type {{ y: number }} */ (spare).y;
+export function spareParts(wheel, { y }) {
   // built facing +x, turned to face -z
   return wheelParts(wheel, [0, 0, 0], 1).map(({ geometry, polygon }) => ({
     geometry: geometry.rotateY(Math.PI / 2).translate(0, y, wheel.width / 2),
@@ -246,10 +244,7 @@ export function bumper({ y, height, plan, depth: thick = BUMPER_DEPTH, marks = [
   const out = new THREE.Vector3(0, 0, -back);
   const onFace = (/** @type {Point} */ [w, v]) =>
     new THREE.Vector3(w, v, end + back * (sample(plan, Math.abs(w)) - OFFSET));
-  const faces = mirrored(marks).flatMap((mark) =>
-    pieces(rectangle(mark), mark).map((piece) => fineFace(piece, onFace, out, STATION)),
-  );
-  return faces.length ? mergeParts([bar, ...faces]) : bar;
+  return mergeParts([bar, ...markParts(marks, onFace, out)]);
 }
 
 /**

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { densify, pieces as cut, rectangle, STATION } from "./outline.js";
-import { face, facingPositions, flatGeometry, joined, triangleFacing } from "./polygons.js";
+import { face, facingPositions, flatGeometry, single, triangleFacing } from "./polygons.js";
 
 /**
  * Decals (SedanModel `decals`): outlines drawn in a view, projected onto the body just off it, as
@@ -81,8 +81,7 @@ export function decalParts(decals, body) {
   for (const decal of decals) {
     const { view } = decal;
     const outline = decal.outline ?? rectangle(/** @type {Mark} */ (decal.shape));
-    const across = view === "top" ? 1 : 0; // which coordinate runs across the car
-    const offCentre = outline.every((p) => p[across] > 0);
+    const offCentre = outline.every(([across]) => across > 0);
     const sides = decal.side ? [decal.side] : view === "side" || offCentre ? [1, -1] : [1];
     const pieces = cut(outline, decal);
     for (const side of sides) {
@@ -92,14 +91,11 @@ export function decalParts(decals, body) {
           return [new THREE.Vector3(side * far, b, a), new THREE.Vector3(-side, 0, 0)];
         if (view === "front")
           return [new THREE.Vector3(side * a, b, far), new THREE.Vector3(0, 0, -1)];
-        if (view === "rear")
-          return [new THREE.Vector3(side * a, b, -far), new THREE.Vector3(0, 0, 1)];
-        return [new THREE.Vector3(side * b, far, a), new THREE.Vector3(0, -1, 0)];
+        return [new THREE.Vector3(side * a, b, -far), new THREE.Vector3(0, 0, 1)];
       };
-      // the view's coordinates in the scene: side [z, y], top [z, ±x], front and rear [±x, y]
+      // the view's coordinates in the scene: side [z, y], front and rear [±x, y]
       /** @type {[number, number, number, number]} */
-      const axes =
-        view === "side" ? [2, 1, 1, 1] : view === "top" ? [2, 1, 0, side] : [0, side, 1, 1];
+      const axes = view === "side" ? [2, 1, 1, 1] : [0, side, 1, 1];
       const mesh = under(outline, axes);
       /** Where the ray through a point meets the body, and its normal. @param {Point} p */
       const hit = (p) => {
@@ -234,7 +230,7 @@ function block(outline, pieces, ray, hit, facing, raise) {
   // the face's normal: the view's, tilted up or down as the body's normals are on average
   const up = new THREE.Vector3(0, 1, 0);
   const mean = hits.reduce((sum, { normal }) => sum.add(normal), new THREE.Vector3());
-  const tilt = Math.abs(facing.dot(up)) > 0.5 ? 0 : mean.dot(up) / Math.max(mean.dot(facing), 1e-6);
+  const tilt = mean.dot(up) / Math.max(mean.dot(facing), 1e-6);
   const n = facing.clone().addScaledVector(up, tilt).normalize();
   const level = Math.max(...bottoms.map((point) => point.dot(n))) + raise;
   /** On the face: along the ray, where it meets the face's plane. @param {Point} p */
@@ -260,11 +256,5 @@ function block(outline, pieces, ray, hit, facing, raise) {
       triangleFacing([back, sunk[i], sunk[j]], inwards),
     ];
   });
-  return [
-    ...pieces.map((piece) => face(piece, onFace, facing)),
-    joined(
-      walls,
-      walls.map(() => 0),
-    ),
-  ];
+  return [...pieces.map((piece) => face(piece, onFace, facing)), single(walls)];
 }

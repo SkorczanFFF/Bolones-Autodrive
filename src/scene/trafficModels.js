@@ -27,7 +27,7 @@
  * @property {number} length to the front bumper's end
  * @property {Wheel} wheel
  * @property {{ front: Bumper, rear: Bumper }} bumpers
- * @property {Mirror} [mirrors]
+ * @property {Mirror} mirrors
  * @property {Guard} [guard]
  * @property {{ y: number }} [spare] a wheel as the others standing on the rear end, its centre `y`
  *   up; rigid, a crash pushes it in whole or tears it off
@@ -102,15 +102,15 @@
  * @property {[Point, Point]} cabin.windscreen a segment of the outline
  * @property {[Point, Point]} [cabin.rearWindow] a segment of the outline
  * @property {{ windscreen: Screen, rearWindow: Screen }} [cabin.screens] flat and square without
- * @property {number} [cabin.windowCorners]
+ * @property {number} cabin.windowCorners
  * @property {number} [cabin.frame] round the screens (sedan.js FRAME)
- * @property {number} [cabin.crown] the roof's middle over its edges (sedan.js CROWN)
+ * @property {number} cabin.crown the roof's middle over its edges
  * @property {Point[][]} windows on the cabin's sides
  * @property {{ outline: Point[], bars?: number }[]} sideMarks on the lower body's sides
- * @property {Mark[]} lamps headlamps, lit
+ * @property {(Mark & { depth: number })[]} lamps headlamps, lit, in housings standing out
  * @property {Mark[]} frontMarks
  * @property {Mark[]} rearMarks
- * @property {Decal[]} [decals]
+ * @property {Decal[]} decals
  * @property {RearWall} [rear] the cabin's rear face upright down the body's end
  *
  * @typedef {object} Screen
@@ -124,14 +124,14 @@
  * @property {Mark[]} windows in the wall or the door
  *
  * @typedef {object} Decal an outline drawn in a view, projected onto the body (decals.js)
- * @property {"side" | "front" | "rear" | "top"} view
- * @property {Point[]} [outline] side: [along, up]; front, rear: [across, up]; top: [along,
- *   across]; on both sides (side view) or mirrored when off the centre line
+ * @property {"side" | "front" | "rear"} view
+ * @property {Point[]} [outline] side: [along, up]; front, rear: [across, up]; on both sides (side
+ *   view) or mirrored when off the centre line
  * @property {Mark} [shape] instead of the outline
  * @property {number} [bars]
  * @property {number} [columns]
  * @property {number} [raise] a block standing this far out, its face flat
- * @property {1 | -1} [side] front, rear, top: on that side only
+ * @property {1 | -1} [side] front, rear: on that side only
  *
  * @typedef {object} Van below the belt bands round the plan between the sill, the ribs and the
  *   belt; above it the walls lean in to the gutter, where the roof rounds off
@@ -152,19 +152,19 @@
  * @property {number[]} seams x of the door edges behind the cab
  * @property {{ x: Point, y: Point }[]} windows each in one panel between the seams
  * @property {number} windowCorners
- * @property {{ x: Point, y: Point }[]} [blanks] panels shaped as windows, an outline `blankInset` in
- * @property {number} [blankInset]
- * @property {{ x: Point, y: Point, bars: number }[]} [vents]
+ * @property {{ x: Point, y: Point }[]} blanks panels shaped as windows, an outline `blankInset` in
+ * @property {number} blankInset
+ * @property {{ x: Point, y: Point, bars: number }[]} vents
  * @property {{ half: number, y: Point, corners: number }} rearWindow in the tailgate
  * @property {number} panel half width of the front's middle, round the grille and the lamps
  * @property {Mark[]} lamps headlamps, lit
  * @property {Mark[]} frontMarks
- * @property {{ x: number, y: number, r: number, depth: number }} [fogLamps] lit
- * @property {{ w: number, y: number[], radius: Point }} [tailLamps] cut cones at the rear corners,
+ * @property {{ x: number, y: number, r: number, depth: number }} fogLamps lit
+ * @property {{ w: number, y: number[], radius: Point }} tailLamps cut cones at the rear corners,
  *   from the rear face back to the car's end: across, heights, radius at the body and the lens
  * @property {Mark[]} rearMarks
- * @property {{ x: number, w: Point, y: Point }} [mudflaps]
- * @property {{ x: Point, half: number, y: Point }} [frame] the chassis between the wheels
+ * @property {{ x: number, w: Point, y: Point }} mudflaps
+ * @property {{ x: Point, half: number, y: Point }} frame the chassis between the wheels
  *
  * @typedef {object} VanCab above the belt: a ledge and a panel up to the windscreen, corner
  *   windows round to the pillars

@@ -1,6 +1,15 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { counterClockwise, creaseRuns, densify, fillPoints } from "./outline.js";
+import {
+  counterClockwise,
+  creaseRuns,
+  densify,
+  fillPoints,
+  mirrored,
+  pieces,
+  rectangle,
+  STATION,
+} from "./outline.js";
 import { triangulate } from "./triangulate.js";
 
 /**
@@ -10,6 +19,7 @@ import { triangulate } from "./triangulate.js";
  * (`userData.polygons`, as core/fbx.js), not along every triangle.
  *
  * @typedef {import("./outline.js").Point} Point
+ * @typedef {import("./trafficModels.js").Mark} Mark
  * @typedef {{ geometry: THREE.BufferGeometry, polygon: number[], even?: boolean }} Part non-indexed
  *   geometry (position, normal) and the polygon of each triangle, numbered within the part; even:
  *   shaded as if flat, each polygon (evenNormals())
@@ -89,22 +99,86 @@ export function face(outline, at, facing, holes = []) {
  * @param {Point[][]} triangles the glass
  * @param {(p: Point) => THREE.Vector3} at
  * @param {THREE.Vector3} out unit, out of the surface the opening is in
- * @returns {Part[]} the glass with the sides
+ * @returns {Part} the glass with the sides
  */
 export function recessed(rim, triangles, at, out) {
   const inner = (/** @type {Point} */ p) => at(p).addScaledVector(out, -RECESS);
-  const centre = rim.reduce((sum, p) => sum.add(inner(p)), new THREE.Vector3());
+  return single([surface(triangles, inner, out), ...walls(rim, at, inner, true)]);
+}
+
+/**
+ * An outline standing `depth` out of a surface: its face, cut into bars and columns, and the walls
+ * round it, with corners every STATION.
+ *
+ * @param {Point[]} rim convex
+ * @param {(p: Point) => THREE.Vector3} at on the surface
+ * @param {THREE.Vector3} out unit
+ * @param {number} depth
+ * @param {{ bars?: number, columns?: number }} cuts
+ * @returns {Part}
+ */
+function raised(rim, at, out, depth, cuts) {
+  const outline = densify(rim, STATION);
+  const top = (/** @type {Point} */ p) => at(p).addScaledVector(out, depth);
+  return mergeParts([
+    ...pieces(outline, cuts).map((piece) => face(piece, top, out)),
+    single(walls(outline, at, top)),
+  ]);
+}
+
+/**
+ * The walls round a rim, from where `from` puts it to where `to` does: two triangles a side,
+ * facing out of the rim, or into it (an opening's).
+ *
+ * @param {Point[]} rim
+ * @param {(p: Point) => THREE.Vector3} from
+ * @param {(p: Point) => THREE.Vector3} to
+ * @param {boolean} [into]
+ * @returns {Part[]}
+ */
+function walls(rim, from, to, into = false) {
+  const centre = rim.reduce((sum, p) => sum.add(from(p)), new THREE.Vector3());
   centre.divideScalar(rim.length);
-  const sides = rim.flatMap((p, i) => {
+  return rim.flatMap((p, i) => {
     const q = rim[(i + 1) % rim.length];
-    const facing = centre.clone().sub(at(p).add(at(q)).multiplyScalar(0.5)); // into the opening
+    const facing = from(p).add(from(q)).multiplyScalar(0.5).sub(centre);
+    if (into) facing.negate();
     return [
-      triangleFacing([at(p), at(q), inner(q)], facing),
-      triangleFacing([at(p), inner(q), inner(p)], facing),
+      triangleFacing([from(p), from(q), to(q)], facing),
+      triangleFacing([from(p), to(q), to(p)], facing),
     ];
   });
-  return [joined([surface(triangles, inner, out), ...sides], sides.map(() => 0).concat(0))];
 }
+
+/**
+ * Marks (rectangles in a front or rear view, mirrored off the middle) on a surface, facing `out`:
+ * cut into bars and columns, each a polygon as fine as fineFace() makes it; a mark with `depth`
+ * stands that far out of it (a lamp's housing), walls round it.
+ *
+ * @param {Mark[]} marks
+ * @param {(p: Point) => THREE.Vector3} at on the surface
+ * @param {THREE.Vector3} out unit
+ * @returns {Part[]}
+ */
+export function markParts(marks, at, out) {
+  return mirrored(marks).flatMap((mark) =>
+    mark.depth
+      ? [raised(rectangle(mark), at, out, mark.depth, mark)]
+      : pieces(rectangle(mark), mark).map((piece) => fineFace(piece, at, out)),
+  );
+}
+
+/**
+ * A lamp, lit: a mark facing forward (+z) at `z`, one geometry with its outline (scene/traffic.js
+ * draws it once a crash puts it out).
+ *
+ * @param {Mark} mark
+ * @param {number} z
+ */
+export const lampGeometry = (mark, z) =>
+  withPolygons([
+    face(rectangle(mark), ([w, y]) => new THREE.Vector3(w, y, z), new THREE.Vector3(0, 0, 1)),
+  ]);
 
 /**
  * @param {THREE.BufferGeometry} geometry a built-in shape
@@ -131,31 +205,29 @@ export function byFaces(geometry) {
 }
 
 /**
- * A flat outline as a polygon with corners at most `step` apart along its sides, and inside
- * every `step` along its first coordinate, every other one along its second, for a crash to bend
+ * A flat outline as a polygon with corners at most a STATION apart along its sides, and inside
+ * every STATION along its first coordinate, every other one along its second, for a crash to bend
  * it with the body under it (a mark, a panel standing off the body).
  *
  * @param {Point[]} outline
  * @param {(point: Point) => THREE.Vector3} at
  * @param {THREE.Vector3} facing
- * @param {number} step
  * @returns {Part}
  */
-export function fineFace(outline, at, facing, step) {
-  const fine = densify(outline, step);
-  return face(fine, at, facing, fillPoints(fine, [], step, step / 4, 2 * step));
+export function fineFace(outline, at, facing) {
+  const fine = densify(outline, STATION);
+  return face(fine, at, facing, fillPoints(fine, [], STATION, STATION / 4, 2 * STATION));
 }
 
 /**
- * A window's glass inside its rim (as densify() cut it), with points inside every `step` along
+ * A window's glass inside its rim (as densify() cut it), with points inside every STATION along
  * its first coordinate and every other one along its second: its triangles, as points.
  *
  * @param {Point[]} rim
- * @param {number} step
  * @returns {Point[][]}
  */
-export function glassTriangles(rim, step) {
-  const inside = fillPoints(rim, [], step, step / 4, 2 * step);
+export function glassTriangles(rim) {
+  const inside = fillPoints(rim, [], STATION, STATION / 4, 2 * STATION);
   const points = [rim, ...inside].flat();
   return triangulate(rim, inside).map((t) => t.map((i) => points[i]));
 }
@@ -207,6 +279,18 @@ export function joined(parts, ids) {
 }
 
 /**
+ * Parts as one polygon.
+ *
+ * @param {Part[]} parts
+ * @returns {Part}
+ */
+export const single = (parts) =>
+  joined(
+    parts,
+    parts.map(() => 0),
+  );
+
+/**
  * Triangles (2D) mapped into 3D, facing `facing`: one polygon.
  *
  * @param {Point[][]} triangles
@@ -215,11 +299,7 @@ export function joined(parts, ids) {
  * @returns {Part}
  */
 export function surface(triangles, at, facing) {
-  const parts = triangles.map((triangle) => triangleFacing(triangle.map(at), facing));
-  return joined(
-    parts,
-    parts.map(() => 0),
-  );
+  return single(triangles.map((triangle) => triangleFacing(triangle.map(at), facing)));
 }
 
 /**
@@ -250,14 +330,16 @@ export function facingPositions([a, b, c], facing) {
  * One geometry of parts, with `userData.polygons` (as core/fbx.js), so its lines follow them.
  *
  * @param {Part[]} parts
+ * @param {number[]} [polygon] each triangle's, if not as the parts number theirs (mergeParts)
  */
-export function withPolygons(parts) {
-  const { geometry, polygon } = mergeParts(parts);
-  geometry.userData.polygons = {
-    inner: innerEdges(geometry, polygon),
-    polygon: Uint32Array.from(polygon),
+export function withPolygons(parts, polygon) {
+  const merged = mergeParts(parts);
+  const ids = polygon ?? merged.polygon;
+  merged.geometry.userData.polygons = {
+    inner: innerEdges(merged.geometry, ids),
+    polygon: Uint32Array.from(ids),
   };
-  return geometry;
+  return merged.geometry;
 }
 
 /**
@@ -319,7 +401,7 @@ export function mergeParts(parts) {
  * @param {THREE.BufferGeometry} geometry
  * @param {number[]} polygon
  */
-export function innerEdges(geometry, polygon) {
+function innerEdges(geometry, polygon) {
   const position = geometry.getAttribute("position");
   const points = Array.from({ length: position.count }, (_, i) =>
     [position.getX(i), position.getY(i), position.getZ(i)].map((v) => Math.round(v * 1e5)).join(),

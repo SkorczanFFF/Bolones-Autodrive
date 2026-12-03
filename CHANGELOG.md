@@ -199,6 +199,8 @@ lets you recolor and tweak everything.
 - A crash starts where the cars first touch: its frozen first moment showed them already in each
   other, undented, as far as a frame takes them (some 10 cm on average at the start, 20 and more
   faster or on a slow device).
+- Palms and rocks line the road as close at any speed: above some 85 km/h (↑ held, the later
+  levels, overtaking) they thinned out, at 150 km/h to some three fifths as many.
 - A phone held sideways: the logo as big as the screen's height allows, the records under it clear
   of the car, no note to turn the phone (it is turned); the list's cards smaller, FREE RIDE on one
   line, MENU under them on the screen. Game over's lines over the wreck read on a backing and the

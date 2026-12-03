@@ -8,7 +8,8 @@ import { createFader } from "./fade.js";
  * @property {number} speed units per second at speedMultiplier 1
  * @property {(roll: number) => number} interval seconds between spawns at speed 1 and density 1;
  *   `roll` is a random number in [0, 1) fixed for the current cycle (for random intervals)
- * @property {number} [minInterval] lower bound in seconds after speed and density scaling
+ * @property {number} [minInterval] lower bound in seconds at speed 1 after density scaling: the
+ *   closest spacing, however dense, the same at any speed
  * @property {() => import("three").Object3D[]} create new instances placed in x/y; z is set here
  * @property {number} [startZ]
  * @property {number} [endZ]
@@ -49,6 +50,9 @@ export function createSpawner({
   let roll = Math.random();
   const fadeOutDistance = speed * fadeOut;
 
+  /** Seconds at speed 1 between spawns: the way between them, whatever the speed. */
+  const spacing = () => Math.max(minInterval, interval(roll) / spawner.density);
+
   /**
    * Fade-in by age, fade-out by the distance left to endZ, both eased.
    *
@@ -73,11 +77,6 @@ export function createSpawner({
      * crash the physics, which may still run into them) until clear().
      */
     keeping: false,
-
-    /** @param {number} speedMultiplier */
-    currentInterval(speedMultiplier) {
-      return Math.max(minInterval, interval(roll) / (speedMultiplier * spawner.density));
-    },
 
     /**
      * @param {number} dt
@@ -111,7 +110,7 @@ export function createSpawner({
       // no spawns for when it moves again.
       due += dt * coming;
       if (coming <= 0) return;
-      let wait = spawner.currentInterval(coming) * coming;
+      let wait = spacing();
       while (due >= wait) {
         due -= wait;
         // Objects spawned late in a long frame start a bit further, keeping the spacing even.
@@ -124,7 +123,7 @@ export function createSpawner({
           fader.set(object, opacityOf(object));
         }
         roll = Math.random();
-        wait = spawner.currentInterval(coming) * coming;
+        wait = spacing();
       }
     },
 

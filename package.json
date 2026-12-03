@@ -2,7 +2,7 @@
   "name": "bolones-autodrive",
   "private": true,
   "version": "2.5.0",
-  "description": "Synthwave coloring-book style Three.js animation with a minigame.",
+  "description": "Color in your own synthwave drive: repaint the Bolones, the road and the sky, then dodge, crash into or overtake the commie-era traffic in three minigames.",
   "type": "module",
   "engines": {
     "node": ">=22.12"

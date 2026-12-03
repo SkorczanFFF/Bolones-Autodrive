@@ -84,13 +84,41 @@ describe("spawner", () => {
     zs(slow).forEach((z, i) => expect(z).toBeCloseTo(zs(fast)[i], 0));
   });
 
-  it("scales the interval with speed and density, clamped to minInterval", () => {
-    const { spawner } = setup({ interval: () => 1.5, minInterval: 0.5 });
-    expect(spawner.currentInterval(1)).toBeCloseTo(1.5);
-    spawner.density = 2;
-    expect(spawner.currentInterval(1.5)).toBeCloseTo(0.5);
-    spawner.density = 0.5;
-    expect(spawner.currentInterval(1)).toBeCloseTo(3);
+  /**
+   * Gaps between spawned objects after a run, nearest first.
+   *
+   * @param {Partial<import("../src/scene/spawner.js").SpawnerOptions>} options
+   * @param {number} m speed multiplier
+   * @param {number} [density]
+   */
+  const gaps = (options, m, density = 1) => {
+    const { spawner } = setup(options);
+    spawner.density = density;
+    run(spawner, 30 / m, m);
+    const zs = spawner.objects.map((o) => o.position.z).sort((a, b) => a - b);
+    return zs.slice(1).map((z, i) => z - zs[i]);
+  };
+
+  it("spaces by interval over density, no closer than minInterval", () => {
+    const options = { interval: () => 1.5, minInterval: 0.5 };
+    for (const [density, gap] of [
+      [0.5, 30],
+      [1, 15],
+      [2, 7.5],
+      [4, 5], // 1.5 / 4 s cut short to 0.5 s at 10 units/s
+    ]) {
+      const all = gaps(options, 1, density);
+      expect(all.length, `density ${density}`).toBeGreaterThan(0);
+      for (const g of all) expect(g, `density ${density}`).toBeCloseTo(gap, 0);
+    }
+  });
+
+  it("keeps the spacing at any speed, past where minInterval would cut a time short", () => {
+    for (const m of [1, 3, 5]) {
+      const all = gaps({ interval: () => 1.5, minInterval: 0.5 }, m);
+      expect(all.length, `x${m}`).toBeGreaterThan(5);
+      for (const g of all) expect(g, `x${m}`).toBeCloseTo(15, 0); // 1.5 s at 10 units/s
+    }
   });
 
   it("prewarm lines the whole track, spaced as if it had been running", () => {

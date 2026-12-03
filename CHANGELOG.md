@@ -46,11 +46,11 @@ lets you recolor and tweak everything.
 - A Honeker (a Honker) in the minigame traffic, traced from blueprints (side, front and rear views)
   of the long one with the hardtop: square wheel arches, their corners cut, with flares high over
   big tyres, a long bonnet, a flat windscreen under a header up to the roof, the door's and the two
-  side windows split each, lockers low on the sides, tall mirrors on two arms and a guard of tubes
-  round each headlamp and indicator. Its rear is upright: the door with its window and handle, the
-  spare wheel on it (a crash pushes it in whole or tears it off), a narrow window each side, the
-  hardtop's joint beside the door, and the tail lamps in the bumper, five cells each. The heaviest
-  car of the traffic; its flat rear meets a crash full height.
+  side windows split each, the door's two in a frame, lockers low on the sides, tall mirrors on two
+  arms and a guard of tubes round each headlamp and indicator. Its rear is upright: the door with
+  its window and handle, the spare wheel on it (a crash pushes it in whole or tears it off), a
+  narrow window each side, the hardtop's joint beside the door, and the tail lamps in the bumper,
+  five cells each. The heaviest car of the traffic; its flat rear meets a crash full height.
 - Any car of the traffic to drive instead of the Bolones, named in the address (`?honeker`,
   `?ramses`, `?kredens`, `?polakito`): in the Bolones' colours, steered and crashed the same, its
   own weight in a crash, its lamps going out where it is crushed (lit again for the next game); the
@@ -74,6 +74,7 @@ lets you recolor and tweak everything.
 
 ### Changed
 
+- The Ramses' front doors have their handles, under the window by the rear edge.
 - Cars meeting at 5 km/h dent a little already, a few centimetres, the deeper the faster: below
   7 km/h they only touched. Only slower than 4 km/h is a touch.
 - A palm hit in a crash is left leaning further, as far as 11° (it was 7°): one hit at 50 km/h,

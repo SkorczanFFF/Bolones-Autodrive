@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { TRAFFIC } from "../src/config.js";
 import { offsetArch, sample } from "../src/scene/outline.js";
-import { prism } from "../src/scene/polygons.js";
+import { OFFSET, prism } from "../src/scene/polygons.js";
 import { dent, dentable } from "../src/scene/dents.js";
 import { createTrafficModels, drawFar, widestReach } from "../src/scene/traffic.js";
 import { sedanGeometry } from "../src/scene/sedan.js";
@@ -130,7 +130,7 @@ describe("traffic models", () => {
         2 ===
       1;
     for (const {
-      config: { label, body, cabin, windows },
+      config: { label, body, cabin, windows, frames = [] },
     } of sedans) {
       // the bottom edge: under the deck, not below the shoulder (no gap, no step)
       const bottom = Math.min(...cabin.outline.map(([, y]) => y));
@@ -141,7 +141,7 @@ describe("traffic models", () => {
       for (const p of [...cabin.windscreen, ...(cabin.rearWindow ?? [])]) {
         expect(onEdge(p, cabin.outline), label).toBe(true);
       }
-      for (const window of windows) {
+      for (const window of [...windows, ...frames]) {
         for (const p of window) expect(inside(p, cabin.outline), label).toBe(true);
       }
     }
@@ -435,6 +435,36 @@ describe("the Ramses, a van", () => {
   it("lights its two headlamps and two fog lamps", () => {
     expect(car.getObjectsByProperty("name", "lamp")).toHaveLength(4);
   });
+
+  it("puts a handle on each front door, standing out of the wall under its window", () => {
+    const lean = (van.half - van.gutter.half) / (van.gutter.y - van.belt);
+    /** Whether a triangle standing OFFSET out of the wall covers (along, up) on the side `side`. */
+    const covered = (
+      /** @type {number} */ x,
+      /** @type {number} */ y,
+      /** @type {number} */ side,
+    ) => {
+      for (let i = 0; i < position.count; i += 3) {
+        const [a, b, c] = [i, i + 1, i + 2].map(corner);
+        const off = (/** @type {typeof a} */ p) =>
+          side * p.w - (van.half - (p.y - van.belt) * lean);
+        if (![a, b, c].every((p) => Math.abs(off(p) - OFFSET) < 1e-4)) continue;
+        const sign = (/** @type {typeof a} */ p, /** @type {typeof a} */ q) =>
+          Math.sign((q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x));
+        const [s0, s1, s2] = [sign(a, b), sign(b, c), sign(c, a)];
+        if (s0 === s1 && s1 === s2) return true;
+      }
+      return false;
+    };
+    const [handle] = van.handles;
+    const [, door] = van.seams; // the front door's rear edge
+    expect(handle.x - handle.w / 2).toBeGreaterThan(door);
+    expect(handle.y + handle.h / 2).toBeLessThan(van.windows[0].y[0]);
+    for (const side of [-1, 1]) {
+      expect(covered(handle.x, handle.y, side), `side ${side}`).toBe(true);
+      expect(covered(handle.x, handle.y + handle.h, side), `side ${side}`).toBe(false);
+    }
+  });
 });
 
 describe("the Ramses' build", () => {
@@ -496,6 +526,69 @@ describe("the Honeker's flat rear", () => {
     );
     const body = { ...honeker.body, shoulder };
     expect(() => sedanGeometry({ ...honeker, body })).toThrow(/deck/);
+  });
+});
+
+describe("the Honeker's front door frame", () => {
+  const honeker = /** @type {SedanModel} */ (TRAFFIC_MODELS[indexOf("Honeker")]);
+  const { cabin, length } = honeker;
+  const ys = cabin.outline.map(([, y]) => y);
+  const [bottom, top] = [Math.min(...ys), Math.max(...ys)];
+  /** The cabin side's half width at y. @param {number} y */
+  const sideAt = (y) => cabin.base + ((cabin.roof - cabin.base) * (y - bottom)) / (top - bottom);
+  /** @param {Point[][]} frames */
+  const build = (frames) => sedanGeometry({ ...honeker, frames });
+
+  it("stands out of the cabin's side round both its windows, the pillar between them in it", () => {
+    const position = sedanGeometry(honeker).body.getAttribute("position");
+    const corner = (/** @type {number} */ i) => ({
+      w: position.getX(i),
+      y: position.getY(i),
+      x: position.getZ(i) + length / 2, // centred() along the car
+    });
+    /** Whether a triangle standing OFFSET out of the cabin's side covers (along, up) there. */
+    const covered = (
+      /** @type {number} */ x,
+      /** @type {number} */ y,
+      /** @type {number} */ side,
+    ) => {
+      for (let i = 0; i < position.count; i += 3) {
+        const [a, b, c] = [i, i + 1, i + 2].map(corner);
+        if (![a, b, c].every((p) => Math.abs(side * p.w - sideAt(p.y) - OFFSET) < 1e-4)) continue;
+        const sign = (/** @type {typeof a} */ p, /** @type {typeof a} */ q) =>
+          Math.sign((q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x));
+        const [s0, s1, s2] = [sign(a, b), sign(b, c), sign(c, a)];
+        if (s0 === s1 && s1 === s2) return true;
+      }
+      return false;
+    };
+    for (const side of [-1, 1]) {
+      expect(covered(2.62, 1.67, side), "between the windows").toBe(true);
+      expect(covered(2.327, 1.67, side), "behind them").toBe(true);
+      expect(covered(2.95, 1.885, side), "over the front one").toBe(true);
+      expect(covered(2.47, 1.67, side), "the rear window").toBe(false);
+      expect(covered(2.9, 1.6, side), "the front window").toBe(false);
+      expect(covered(2.25, 1.67, side), "behind the frame").toBe(false);
+    }
+  });
+
+  it("refuses a frame across a window, or round none, instead of a broken mesh", () => {
+    /** @type {Point[]} */
+    const across = [
+      [3.235, 1.6],
+      [2.999, 1.897],
+      [2.312, 1.897],
+      [2.312, 1.6],
+    ];
+    expect(() => build([across])).toThrow(/whole windows/);
+    /** @type {Point[]} */
+    const none = [
+      [2.1, 1.5],
+      [2.3, 1.5],
+      [2.3, 1.8],
+      [2.1, 1.8],
+    ];
+    expect(() => build([none])).toThrow(/whole windows/);
   });
 });
 
@@ -595,7 +688,7 @@ describe("inside a sedan", () => {
   });
 
   it("refuses a cabin with no floor on the deck instead of a car open underneath", () => {
-    // the cabin, its windows too, lifted off the deck
+    // the cabin, its windows and frames too, lifted off the deck
     const up = (/** @type {Point[]} */ points) =>
       points.map(([x, y]) => /** @type {Point} */ ([x, y + 0.3]));
     const { outline: raised, windscreen } = honeker.cabin;
@@ -604,9 +697,15 @@ describe("inside a sedan", () => {
       outline: up(raised),
       windscreen: up(windscreen),
     };
-    const windows = honeker.windows.map(up);
+    const [windows, frames] = [honeker.windows.map(up), honeker.frames?.map(up)];
     expect(() =>
-      sedanGeometry({ ...honeker, rear: undefined, cabin: /** @type {any} */ (cabin), windows }),
+      sedanGeometry({
+        ...honeker,
+        rear: undefined,
+        cabin: /** @type {any} */ (cabin),
+        windows,
+        frames,
+      }),
     ).toThrow(/foot/);
   });
 });

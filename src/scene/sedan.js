@@ -3,6 +3,7 @@ import { centred } from "./carParts.js";
 import { decalParts } from "./decals.js";
 import {
   archLine,
+  contains,
   counterClockwise,
   creaseRuns,
   densify,
@@ -464,8 +465,9 @@ function lowerBody(model) {
 /**
  * The cabin: its profile drawn across, narrowing up (`halfWidth`); the roof and the screens
  * crowned (none at the foot, all of it at the roof), the screens bowed (`cabin.screens`); the
- * windows set in behind their frames; a drip rail along the roof. Cut every STATION, the sides
- * filled with points, for a crash to bend.
+ * windows set in behind their frames; a drip rail along the roof, frames round side windows
+ * (`frames`) standing out as it does. Cut every STATION, the sides filled with points, for a crash
+ * to bend.
  *
  * @param {SedanModel} model
  * @param {(y: number) => number} halfWidth
@@ -641,6 +643,15 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
   // the sides, their windows set in, with points inside for a crash to bend
   const panes = windows.map((window) => densify(rounded(window, cabin.windowCorners, 1), STATION));
   const steiner = fillPoints(outline, panes, ...SPARSE);
+  // the frames round the windows in each, standing out as the drip rail
+  const frames = (model.frames ?? []).map((frame) => {
+    const rim = densify(rounded(frame, cabin.windowCorners, 1), STATION);
+    const holes = panes.filter((pane) => pane.some((p) => contains(rim, p)));
+    if (!holes.length || holes.some((pane) => !pane.every((p) => contains(rim, p)))) {
+      throw new Error("a window frame must go round whole windows");
+    }
+    return { rim, holes: [...holes, ...fillPoints(rim, holes, ...SPARSE)] };
+  });
   // a flat rear's edge rises above the windscreen: the rail stops at its top
   const rearTop = Math.max(...outline.filter(([x]) => x === rearEnd).map(([, y]) => y));
   const roofLine = outline.filter(
@@ -660,6 +671,7 @@ function cabinParts(model, halfWidth, deckCrown, rearSection) {
     const above = (/** @type {Point} */ [x, y]) =>
       new THREE.Vector3(side * (halfWidth(y) + OFFSET), y, x);
     parts.push(face(rail, above, out));
+    for (const { rim, holes } of frames) parts.push(face(rim, above, out, holes));
   }
   if (model.rear) {
     const edge = outline.filter(([x]) => x === rearEnd).map(([, y]) => y);

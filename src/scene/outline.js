@@ -366,8 +366,8 @@ export function densify(polygon, step) {
   return densifyLine([...polygon, polygon[0]], step).slice(0, -1);
 }
 
-/** @param {Point[]} polygon @param {Point} p */
-function contains(polygon, [x, y]) {
+/** Whether a point lies inside a polygon. @param {Point[]} polygon @param {Point} p */
+export function contains(polygon, [x, y]) {
   let inside = false;
   polygon.forEach(([ax, ay], i) => {
     const [bx, by] = polygon[(i + 1) % polygon.length];

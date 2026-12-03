@@ -9,6 +9,7 @@ import {
   heightOn,
   mirrored,
   offsetArch,
+  rectangle,
   rounded,
   SPARSE,
   STATION,
@@ -468,8 +469,8 @@ function addUnderside({
 
 /**
  * The walls above the belt, leaning in up to the gutter: one polygon a panel, from the rear corner
- * past the seams to the pillar, the side windows set in them (each in one panel); the blind panels
- * and the louvres standing out of them.
+ * past the seams to the pillar, the side windows set in them (each in one panel); the blind panels,
+ * the louvres and the door handles standing out of them.
  *
  * @param {VanContext} context
  */
@@ -537,6 +538,9 @@ function addWalls({
   for (const { x, y, bars: count } of van.vents) {
     for (const bar of bars(box(x, y), count))
       add(fineFace(bar, onWall(1), wallNormal), own("mark"));
+  }
+  for (const handle of van.handles) {
+    add(fineFace(rectangle(handle), onWall(1), wallNormal), own("mark"));
   }
 }
 

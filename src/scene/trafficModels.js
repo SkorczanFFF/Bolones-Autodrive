@@ -106,6 +106,8 @@
  * @property {number} [cabin.frame] round the screens (sedan.js FRAME)
  * @property {number} cabin.crown the roof's middle over its edges
  * @property {Point[][]} windows on the cabin's sides
+ * @property {Point[][]} [frames] on the cabin's sides, standing out round the windows inside each
+ *   (a door's window frame), the corners cut as the windows'
  * @property {{ outline: Point[], bars?: number }[]} sideMarks on the lower body's sides
  * @property {(Mark & { depth: number })[]} lamps headlamps, lit, in housings standing out
  * @property {Mark[]} frontMarks
@@ -155,6 +157,7 @@
  * @property {{ x: Point, y: Point }[]} blanks panels shaped as windows, an outline `blankInset` in
  * @property {number} blankInset
  * @property {{ x: Point, y: Point, bars: number }[]} vents
+ * @property {Mark[]} handles the doors', on the walls (the side view: x along, y up)
  * @property {{ half: number, y: Point, corners: number }} rearWindow in the tailgate
  * @property {number} panel half width of the front's middle, round the grille and the lamps
  * @property {Mark[]} lamps headlamps, lit
@@ -744,6 +747,8 @@ export const TRAFFIC_MODELS = [
       ],
       blankInset: 0.07,
       vents: [{ x: [0.28, 1.761], y: [1.218, 1.328], bars: 3 }],
+      // the front doors', under the window by the rear edge
+      handles: [{ x: 2.91, y: 1.31, w: 0.14, h: 0.035, round: 0.4 }],
       rearWindow: { half: 0.525, y: [1.375, 1.88], corners: 0.06 },
       panel: 0.66,
       // round headlamps in square housings either side of a barred grille, sidelights under them
@@ -937,6 +942,15 @@ export const TRAFFIC_MODELS = [
         [0.436, 1.905],
         [0.436, 1.49],
         [0.755, 1.49],
+      ],
+    ],
+    // round the front door's two, 3 cm wide, its front edge along the windscreen's
+    frames: [
+      [
+        [3.235, 1.443],
+        [2.999, 1.897],
+        [2.312, 1.897],
+        [2.312, 1.443],
       ],
     ],
     sideMarks: [],
